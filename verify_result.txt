@@ -1,0 +1,192 @@
+=== EduAI Ethiopia Endpoint Verification Report ===
+
+[PASS] GET / -> 200 (EduAI Ethiopia)
+[PASS] GET /health -> 200 {'status': 'healthy', 'database': 'ok'}
+[PASS] GET /api/health -> 200 | DB=Connect DB! | Subjects=13 | Questions=870
+[PASS] GET /api/v1/constants -> 200
+[PASS] GET /api/subjects -> 14 subjects, 13 with 60Q exam
+[PASS] GET /api/notes/Mathematics -> 200 (36 lessons)
+[PASS] POST /api/auth/signup -> 201 (verify_e6a99043@eduai.et)
+[PASS] POST /api/auth/login -> 200 (JWT issued)
+[PASS] Auth Guard -> Unauthenticated access blocked (401)
+[PASS] GET /api/exams/<subject> -> All 13 subjects served 60 randomized questions (keys hidden)
+[PASS] POST /api/exams/submit -> Graded 30.0/60.0 (50.0%)
+[PASS] GET /api/results -> 200 (1 saved attempt)
+[PASS] POST /api/ai/explain -> 200
+[PASS] POST /api/ai/study-plan -> 200
+[PASS] POST /api/v1/ai/tutor -> 200
+
+=== ALL ENDPOINTS VERIFIED SUCCESSFULLY! ===
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.31s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 2.13s  | 2. Backend Core Modules Import Check
+[PASS]   | 20.88s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 3.97s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 9.64s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 8.82s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 16.66s | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.34s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 2.29s  | 2. Backend Core Modules Import Check
+[PASS]   | 19.22s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 2.2s   | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 6.0s   | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 2.58s  | 6. Frontend Expo Configuration (expo config)
+[FAIL]   | 10.57s | 7. Frontend ESLint Check (npm run lint)
+   Details: Using legacy ESLint config. Consider upgrading to flat config.
+
+
+======================================================================
+Some checks failed. Please see the details above.
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.19s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 1.72s  | 2. Backend Core Modules Import Check
+[PASS]   | 20.85s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 2.27s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 5.43s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 2.33s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 10.49s | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.21s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 1.83s  | 2. Backend Core Modules Import Check
+[FAIL]   | 20.37s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+   Details: qa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_mobile_learning_api.py::test_free_course_exam_is_immediately_startable_and_resumable
+1 failed, 76 passed, 1 warning in 17.75s
+
+
+[PASS]   | 2.58s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 6.46s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 4.6s   | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 13.76s | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+Some checks failed. Please see the details above.
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.2s   | 1. Backend Code Compilation (compileall)
+[PASS]   | 1.52s  | 2. Backend Core Modules Import Check
+[FAIL]   | 19.49s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+   Details:  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_portal_upgrade_api.py::test_full_moe_curriculum_catalog_structure_and_filtering
+1 failed, 76 passed, 1 warning in 17.20s
+
+
+[PASS]   | 2.16s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 5.34s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 2.47s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 5.58s  | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+Some checks failed. Please see the details above.
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.21s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 1.73s  | 2. Backend Core Modules Import Check
+[PASS]   | 19.54s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 2.19s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 6.1s   | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 2.34s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 6.68s  | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.32s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 2.31s  | 2. Backend Core Modules Import Check
+[PASS]   | 26.16s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 3.2s   | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 7.68s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 3.77s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 7.98s  | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 0.43s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 2.38s  | 2. Backend Core Modules Import Check
+[PASS]   | 29.67s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 3.17s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 7.65s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 3.63s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 7.78s  | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 1.1s   | 1. Backend Code Compilation (compileall)
+[PASS]   | 3.62s  | 2. Backend Core Modules Import Check
+[PASS]   | 31.85s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 3.43s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 14.59s | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 3.79s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 55.13s | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 1.41s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 8.32s  | 2. Backend Core Modules Import Check
+[PASS]   | 58.29s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 5.35s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 16.58s | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 6.61s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 18.91s | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================
+
+======================================================================
+ FINAL SUMMARY (check_all.py)
+======================================================================
+[PASS]   | 1.25s  | 1. Backend Code Compilation (compileall)
+[PASS]   | 3.45s  | 2. Backend Core Modules Import Check
+[PASS]   | 34.25s | 3. Backend Pytest Suite (actors, api, portal, services, migrations)
+[PASS]   | 3.38s  | 4. Backend API Endpoints (verify_app.py)
+[PASS]   | 7.22s  | 5. Frontend TypeScript Check (tsc --noEmit)
+[PASS]   | 4.61s  | 6. Frontend Expo Configuration (expo config)
+[PASS]   | 7.23s  | 7. Frontend ESLint Check (npm run lint)
+======================================================================
+ALL CHECKS PASSED! Both Backend and Frontend are 100% verified & ready to run!
+======================================================================

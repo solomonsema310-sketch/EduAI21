@@ -1,0 +1,10 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.14.0, pytest-9.0.3, pluggy-1.6.0 -- C:\Program Files\Python314\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\aaa\Desktop\EduAI21\eduaI_ethiopia
+plugins: anyio-4.13.0
+collecting ... collected 1 item
+
+tests/test_api.py::TestAuthEndpoints::test_login_invalid_credentials PASSED [100%]
+
+============================== 1 passed in 6.31s ==============================

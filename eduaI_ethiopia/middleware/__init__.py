@@ -1,0 +1,35 @@
+from .error_handler import register_error_handlers
+from .auth_middleware import (
+    oauth2_scheme,
+    auth_service,
+    get_current_user,
+    get_optional_current_user,
+    get_current_actor,
+    get_optional_actor,
+    RequireRole,
+    RequirePermission,
+    require_any_permission,
+    RequireActorClass,
+    require_admin_access,
+    get_client_ip,
+    get_user_ip,
+    is_admin_role,
+)
+
+__all__ = [
+    "register_error_handlers",
+    "oauth2_scheme",
+    "auth_service",
+    "get_current_user",
+    "get_optional_current_user",
+    "get_current_actor",
+    "get_optional_actor",
+    "RequireRole",
+    "RequirePermission",
+    "require_any_permission",
+    "RequireActorClass",
+    "require_admin_access",
+    "get_client_ip",
+    "get_user_ip",
+    "is_admin_role",
+]

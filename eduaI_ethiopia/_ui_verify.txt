@@ -1,0 +1,10 @@
+﻿[1] Health: 200 {'status': 'healthy', 'database': 'ok', 'service': 'EduAI Ethiopia', 'version': '1.0.0', 'environment': 'development'}
+[2] Root HTML: 200 (7867 bytes
+  - 'href="/health"'                    -> FOUND (pos 5802): ...ass="btn" href="/health">Health Check <span>...
+  - 'Health Check'                      -> FOUND (pos 5817): ..."/health">Health Check <span>/health ΓåÆ</sp...
+  - '>Health Check <'                   -> FOUND (pos 5816): ...="/health">Health Check <span>/health ΓåÆ</span...
+
+Quick Links card area (snippet):
+  Quick Links Health Check /health ΓåÆ API Constants /api/v1/constants ΓåÆ Courses /api/v1/courses ΓåÆ Login /api/v1/auth/login ΓåÆ ≡ƒºá AI Features AI Tutor ΓÇö personalized learning Question Generator ΓÇö MCQ/TF/SA/Essay
+
+[DONE]

@@ -1,0 +1,13 @@
+{
+  "name": "eduai21",
+  "version": "1.0.0",
+  "description": "[![FastAPI](https://img.shields.io/badge/FastAPI-0.143-009688.svg?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com) [![Expo](https://img.shields.io/badge/Expo-SDK_58-000020.svg?logo=expo&logoColor=white)](https://expo.dev) [![React Native](https://img.shields.io/badge/React_Native-0.88-61DAFB.svg?logo=react&logoColor=black)](https://reactnative.dev) [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6.svg?logo=typescript&logoColor=white)](https://www.typescriptlang.org) [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg?logo=python&logoColor=white)](https://python.org) [![Gemini AI](https://img.shields.io/badge/Gemini_AI-Curriculum_Trained-8E75B2.svg)](https://ai.google.dev) [![Health Status](https://img.shields.io/badge/Health_Check-100%25_PASS-success.svg)](check_all.py)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs"
+}

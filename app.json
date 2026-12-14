@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "15c053b3-8866-4266-a74a-828a617c62a6"
+      }
+    },
+    "android": {
+      "package": "com.favowaka.eduai21"
+    }
+  }
+}

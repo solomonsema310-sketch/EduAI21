@@ -1,0 +1,17 @@
+﻿=== / (browser, Accept: text/html) ===
+  200  type=text/html; charset=utf-8  len=7914
+  preview: <!doctype html> <html lang="en"> <head> <meta charset="utf-8"> <meta name="viewport" content="width=device-width, initial-scale=1"> <title>EduAI Ethiopia ù AI-Powered LMS</title> <style>   * { box-siz
+  HTML: True
+
+=== / (curl, default Accept: application/json) ===
+  200  type=application/json  len=521
+  preview: {"name":"EduAI Ethiopia","version":"1.0.0","environment":"development","documentation":{"swagger":"/docs","redoc":"/redoc","openapi":"/api/v1/openapi.json"},"api_prefix":"/api/v1","auth_endpoints":["P
+
+=== /health ===
+  200  type=application/json  len=109
+  body: {"status":"healthy","database":"ok","service":"EduAI Ethiopia","version":"1.0.0","environment":"development"}
+
+=== /docs ===
+  200  type=text/html; charset=utf-8  len=1020
+
+=== DONE: server is running BEST ===

@@ -1,0 +1,132 @@
+ INFO:     127.0.0.1:3175 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3176 - "GET / HTTP/1.1" 200 OK
+ INFO:     127.0.0.1:3197 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3198 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3199 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3200 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3220 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:3220 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6434 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6434 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6434 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6461 - "GET /api/v1/constants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6461 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6461 - "GET /api/v1/constants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6461 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6462 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6462 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6462 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6462 - "GET /redoc HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6462 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6462 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6466 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6466 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6466 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6466 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+ INFO:     127.0.0.1:6512 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6595 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6596 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6597 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6598 - "GET /api/v1/constants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6599 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6600 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6601 - "POST /api/v1/auth/register HTTP/1.1" 201 Created
+ INFO:     127.0.0.1:6602 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6611 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6612 - "POST /api/v1/auth/login HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6613 - "POST /api/v1/auth/password-reset-request HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6614 - "GET /api/v1/courses HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6615 - "GET /api/v1/courses/featured HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6616 - "GET /api/v1/courses/trending HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6617 - "GET /api/v1/courses/99999 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6618 - "POST /api/v1/courses HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6619 - "GET /api/v1/exams/quizzes HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6620 - "GET /api/v1/exams/quizzes/99999 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6621 - "GET /api/v1/users/me/enrollments HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6622 - "GET /api/v1/users/me/grades HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6623 - "GET /api/v1/users/me/notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6624 - "GET /api/v1/users/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6625 - "GET /api/v1/admin/overview HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6626 - "GET /api/v1/admin/users HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6627 - "GET /api/v1/admin/payments HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6628 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6630 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6631 - "GET /api/v1/admin/overview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6632 - "GET /api/v1/admin/users?page=1&per_page=5 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6633 - "GET /api/v1/admin/analytics/financials HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6634 - "GET /api/v1/admin/analytics/growth HTTP/1.1" 200 OK
+ INFO:     127.0.0.1:6652 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6653 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6654 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6655 - "GET /api/v1/constants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6656 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6657 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6658 - "POST /api/v1/auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:6659 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6660 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6661 - "POST /api/v1/auth/login HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6662 - "POST /api/v1/auth/password-reset-request HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6663 - "GET /api/v1/courses HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6664 - "GET /api/v1/courses/featured HTTP/1.1" 200 OK
+ INFO:     127.0.0.1:6665 - "GET /api/v1/courses/trending HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6669 - "GET /api/v1/courses/99999 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6670 - "POST /api/v1/courses HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6671 - "GET /api/v1/exams/quizzes HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6672 - "GET /api/v1/exams/quizzes/99999 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6673 - "GET /api/v1/users/me/enrollments HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6674 - "GET /api/v1/users/me/grades HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6675 - "GET /api/v1/users/me/notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6676 - "GET /api/v1/users/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6677 - "GET /api/v1/admin/overview HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6678 - "GET /api/v1/admin/users HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6679 - "GET /api/v1/admin/payments HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:6680 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6681 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6682 - "GET /api/v1/admin/overview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6683 - "GET /api/v1/admin/users?page=1&per_page=5 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6684 - "GET /api/v1/admin/analytics/financials HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6685 - "GET /api/v1/admin/analytics/growth HTTP/1.1" 200 OK
+ INFO:     127.0.0.1:6900 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6900 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6900 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:6975 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6975 - "GET / HTTP/1.1" 200 OK
+  INFO:     127.0.0.1:6987 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6988 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:6999 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7000 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7001 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7002 - "GET /api/v1/constants HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7003 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7004 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7005 - "POST /api/v1/auth/register HTTP/1.1" 201 Created
+INFO:     127.0.0.1:7006 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7007 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7008 - "POST /api/v1/auth/login HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7009 - "POST /api/v1/auth/password-reset-request HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7010 - "GET /api/v1/courses HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7011 - "GET /api/v1/courses/featured HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7012 - "GET /api/v1/courses/trending HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7013 - "GET /api/v1/courses/99999 HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:7014 - "POST /api/v1/courses HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7015 - "GET /api/v1/exams/quizzes HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7016 - "GET /api/v1/exams/quizzes/99999 HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7017 - "GET /api/v1/users/me/enrollments HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7018 - "GET /api/v1/users/me/grades HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7019 - "GET /api/v1/users/me/notifications HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7020 - "GET /api/v1/users/me HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7021 - "GET /api/v1/admin/overview HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7022 - "GET /api/v1/admin/users HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7023 - "GET /api/v1/admin/payments HTTP/1.1" 401 Unauthorized
+INFO:     127.0.0.1:7024 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7025 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7026 - "GET /api/v1/admin/overview HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7027 - "GET /api/v1/admin/users?page=1&per_page=5 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7028 - "GET /api/v1/admin/analytics/financials HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7029 - "GET /api/v1/admin/analytics/growth HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7046 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7046 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7046 - "GET /%40vite/client HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:7065 - "GET /docs HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7065 - "GET /api/v1/openapi.json HTTP/1.1" 200 OK
+INFO:     127.0.0.1:7065 - "GET /%40vite/client HTTP/1.1" 404 Not Found

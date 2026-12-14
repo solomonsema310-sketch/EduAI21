@@ -1,0 +1,499 @@
+{
+  "utils.constants": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "utils.helpers": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "utils.validators": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "models.user": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "models.course": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "models.quiz": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "models.payment": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "models.notification": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "database.repositories": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "database.connection": {
+    "status": "ok",
+    "info": {
+      "exports": [
+        "Any",
+        "Base",
+        "Generator",
+        "Session",
+        "SessionLocal",
+        "contextmanager",
+        "create_engine",
+        "declarative_base",
+        "dispose_engine",
+        "engine",
+        "event",
+        "get_db",
+        "get_db_context",
+        "init_db",
+        "sessionmaker",
+        "settings"
+      ],
+      "classes": {
+        "Any": [],
+        "Base": [
+          "metadata",
+          "registry"
+        ],
+        "Session": [
+          "add",
+          "add_all",
+          "begin",
+          "begin_nested",
+          "bind_mapper",
+          "bind_table",
+          "bulk_insert_mappings",
+          "bulk_save_objects",
+          "bulk_update_mappings",
+          "close",
+          "close_all",
+          "commit",
+          "connection",
+          "connection_callable",
+          "delete",
+          "deleted",
+          "dirty",
+          "dispatch",
+          "enable_relationship_loading",
+          "execute",
+          "expire",
+          "expire_all",
+          "expunge",
+          "expunge_all",
+          "flush",
+          "get",
+          "get_bind",
+          "get_nested_transaction",
+          "get_one",
+          "get_transaction",
+          "identity_key",
+          "in_nested_transaction",
+          "in_transaction",
+          "info",
+          "invalidate",
+          "is_active",
+          "is_modified",
+          "merge",
+          "new",
+          "no_autoflush",
+          "object_session",
+          "prepare",
+          "query",
+          "refresh",
+          "reset",
+          "rollback",
+          "scalar",
+          "scalars"
+        ],
+        "sessionmaker": [
+          "begin",
+          "close_all",
+          "configure",
+          "identity_key",
+          "object_session"
+        ]
+      }
+    }
+  },
+  "ai.tutor": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "ai.question_generator": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "ai.analytics": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.auth_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.user_service": {
+    "status": "fail",
+    "error": "ImportError: cannot import name 'UserRepository' from 'database.repositories' (C:\\Users\\aaa\\Desktop\\EduAI21\\eduaI_ethiopia\\database\\repositories.py)"
+  },
+  "services.course_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.exam_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.analytics_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.content_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.payment_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "services.notification_service": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.base_actor": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.actor_factory": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.student": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.teacher": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.parent": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.guest": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.school_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.user_actors.content_creator": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.system_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.content_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.education_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.finance_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.marketing_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "actors.admin_actors.support_admin": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "config.settings": {
+    "status": "ok",
+    "info": {
+      "exports": [
+        "List",
+        "Optional",
+        "Settings",
+        "os",
+        "settings"
+      ],
+      "classes": {
+        "Settings": [
+          "ACCESS_TOKEN_EXPIRE_MINUTES",
+          "AI_MODEL_NAME",
+          "ALGORITHM",
+          "ANALYTICS_MODEL",
+          "API_V1_STR",
+          "APP_NAME",
+          "APP_VERSION",
+          "AUTH_RATE_LIMIT_PER_MINUTE",
+          "CACHE_TTL_SECONDS",
+          "CORS_ORIGINS",
+          "DATABASE_URL",
+          "DB_ECHO",
+          "DEBUG",
+          "DEFAULT_ADMIN_EMAIL",
+          "DEFAULT_ADMIN_PASSWORD",
+          "DEFAULT_CURRENCY",
+          "DEFAULT_LOCALE",
+          "DEFAULT_PAGE_SIZE",
+          "EMAIL_FROM_ADDRESS",
+          "EMAIL_FROM_NAME",
+          "EMAIL_SMTP_HOST",
+          "EMAIL_SMTP_PASSWORD",
+          "EMAIL_SMTP_PORT",
+          "EMAIL_SMTP_USER",
+          "ENABLE_CACHE",
+          "ENVIRONMENT",
+          "LOG_FILE",
+          "LOG_LEVEL",
+          "MAX_PAGE_SIZE",
+          "MAX_UPLOAD_SIZE_MB",
+          "OTP_EXPIRY_MINUTES",
+          "OTP_LENGTH",
+          "PAYMENT_GATEWAY_API_KEY",
+          "PAYMENT_GATEWAY_SECRET",
+          "QUESTION_GENERATOR_MODEL",
+          "RATE_LIMIT_PER_MINUTE",
+          "REFRESH_TOKEN_EXPIRE_DAYS",
+          "SECRET_KEY",
+          "SUPPORTED_LOCALES",
+          "UPLOAD_DIR",
+          "VERIFICATION_CODE_LENGTH"
+        ]
+      }
+    }
+  },
+  "config.database_config": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "middleware.auth_middleware": {
+    "status": "fail",
+    "error": "ImportError: cannot import name 'AuthService' from 'services.auth_service' (C:\\Users\\aaa\\Desktop\\EduAI21\\eduaI_ethiopia\\services\\auth_service.py)"
+  },
+  "middleware.error_handler": {
+    "status": "ok",
+    "info": {
+      "exports": [
+        "Any",
+        "IntegrityError",
+        "JSONResponse",
+        "OperationalError",
+        "Optional",
+        "Request",
+        "RequestValidationError",
+        "SQLAlchemyError",
+        "StarletteHTTPException",
+        "custom_http_exception_handler",
+        "generic_exception_handler",
+        "logger",
+        "logging",
+        "register_error_handlers",
+        "sqlalchemy_generic_error_handler",
+        "sqlalchemy_integrity_error_handler",
+        "sqlalchemy_operational_error_handler",
+        "status",
+        "traceback",
+        "validation_exception_handler",
+        "value_error_handler"
+      ],
+      "classes": {
+        "Any": [],
+        "IntegrityError": [
+          "add_detail",
+          "add_note",
+          "args",
+          "code",
+          "connection_invalidated",
+          "instance",
+          "ismulti",
+          "orig",
+          "params",
+          "statement",
+          "with_traceback"
+        ],
+        "JSONResponse": [
+          "charset",
+          "delete_cookie",
+          "headers",
+          "init_headers",
+          "media_type",
+          "render",
+          "set_cookie"
+        ],
+        "OperationalError": [
+          "add_detail",
+          "add_note",
+          "args",
+          "code",
+          "connection_invalidated",
+          "instance",
+          "ismulti",
+          "orig",
+          "params",
+          "statement",
+          "with_traceback"
+        ],
+        "Request": [
+          "app",
+          "auth",
+          "base_url",
+          "body",
+          "client",
+          "close",
+          "cookies",
+          "form",
+          "get",
+          "headers",
+          "is_disconnected",
+          "items",
+          "json",
+          "keys",
+          "method",
+          "path_params",
+          "query_params",
+          "receive",
+          "send_push_promise",
+          "session",
+          "state",
+          "stream",
+          "url",
+          "url_for",
+          "user",
+          "values"
+        ],
+        "RequestValidationError": [
+          "add_note",
+          "args",
+          "errors",
+          "with_traceback"
+        ],
+        "SQLAlchemyError": [
+          "add_note",
+          "args",
+          "code",
+          "with_traceback"
+        ],
+        "StarletteHTTPException": [
+          "add_note",
+          "args",
+          "with_traceback"
+        ]
+      }
+    }
+  },
+  "api.routes.auth_routes": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "api.routes.user_routes": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "api.routes.course_routes": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "api.routes.exam_routes": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  },
+  "api.routes.admin_routes": {
+    "status": "ok",
+    "info": {
+      "exports": []
+    }
+  }
+}
