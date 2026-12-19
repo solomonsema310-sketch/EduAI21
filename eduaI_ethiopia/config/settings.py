@@ -1,10 +1,16 @@
 import os
+import tempfile
 from typing import List, Optional
 
 
 _BASE_DIR: str = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _ROOT_DIR: str = os.path.dirname(_BASE_DIR)
-_DEFAULT_UPLOADS: str = os.path.join(_BASE_DIR, "uploads")
+_IS_VERCEL: bool = bool(
+    os.environ.get("VERCEL")
+    or os.environ.get("VERCEL_ENV")
+    or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+)
+_DEFAULT_UPLOADS: str = os.path.join(tempfile.gettempdir(), "eduai_uploads")
 
 
 def _load_env_file(env_path: str) -> None:
@@ -36,8 +42,9 @@ def _load_env_file(env_path: str) -> None:
         pass
 
 
-_load_env_file(os.path.join(_BASE_DIR, ".env"))
-_load_env_file(os.path.join(_ROOT_DIR, ".env"))
+if not _IS_VERCEL:
+    _load_env_file(os.path.join(_BASE_DIR, ".env"))
+    _load_env_file(os.path.join(_ROOT_DIR, ".env"))
 
 
 def normalize_database_url(raw_url: Optional[str]) -> str:
@@ -57,14 +64,21 @@ class Settings:
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
 
-    ENVIRONMENT: str = os.environ.get("ENVIRONMENT", "development")
+    ENVIRONMENT: str = os.environ.get(
+        "ENVIRONMENT",
+        "production" if _IS_VERCEL else "development",
+    )
     DEBUG: bool = ENVIRONMENT != "production"
 
     DEFAULT_ADMIN_EMAIL: str = os.environ.get("DEFAULT_ADMIN_EMAIL", "admin@eduai.et")
     DEFAULT_ADMIN_PASSWORD: str = os.environ.get("DEFAULT_ADMIN_PASSWORD", "Admin@123")
 
     DATABASE_URL: str = normalize_database_url(os.environ.get("DATABASE_URL"))
-    DB_ECHO: bool = DEBUG
+    DB_ECHO: bool = (
+        os.environ["DB_ECHO"].lower() in {"1", "true", "yes"}
+        if "DB_ECHO" in os.environ
+        else (False if _IS_VERCEL else DEBUG)
+    )
 
     CORS_ORIGINS: List[str] = [
         "http://localhost",
@@ -100,6 +114,11 @@ class Settings:
     ANALYTICS_MODEL: str = "eduai-analytics-v1"
     GEMINI_API_KEY: Optional[str] = os.environ.get("GEMINI_API_KEY", os.environ.get("GOOGLE_API_KEY"))
     GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
+    GOOGLE_CLIENT_ID: Optional[str] = os.environ.get(
+        "GOOGLE_CLIENT_ID",
+        os.environ.get("EXPO_PUBLIC_GOOGLE_CLIENT_ID"),
+    )
+    GOOGLE_CLIENT_ID: Optional[str] = os.environ.get("GOOGLE_CLIENT_ID", os.environ.get("GOOGLE_OAUTH_CLIENT_ID"))
 
     EMAIL_SMTP_HOST: Optional[str] = os.environ.get("EMAIL_SMTP_HOST")
     EMAIL_SMTP_PORT: int = int(os.environ.get("EMAIL_SMTP_PORT", "587"))
@@ -119,7 +138,7 @@ class Settings:
     ENABLE_CACHE: bool = True
 
     LOG_LEVEL: str = os.environ.get("LOG_LEVEL", "INFO")
-    LOG_FILE: Optional[str] = os.environ.get("LOG_FILE", "./app.log")
+    LOG_FILE: Optional[str] = os.environ.get("LOG_FILE", None if _IS_VERCEL else "./app.log")
 
 
 settings = Settings()

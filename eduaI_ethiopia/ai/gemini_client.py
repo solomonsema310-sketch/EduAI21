@@ -286,6 +286,8 @@ class GeminiClient:
             "from", "that", "this", "into", "more", "detailed", "explanation", "example",
             "examples", "ethiopian", "context", "practice", "questions", "question", "mean",
             "does", "work", "are", "is", "can", "you", "define", "between", "difference",
+            "solve", "calculate", "compute", "find", "value", "equation", "formula",
+            "problem", "answer", "deeper", "were", "was", "have", "has", "had",
         }
         tokens = [
             tok for tok in re.findall(r"[a-z0-9\u1200-\u137F]+", query.lower())
@@ -473,13 +475,39 @@ class GeminiClient:
 
         # Resolve follow-up phrasing ("step-by-step", "practice", "example", "Ethiopian context")
         is_example_req = any(
-            k in q_lower for k in ("step-by-step", "step by step", "worked example", "concrete example")
+            k in q_lower
+            for k in (
+                "step-by-step",
+                "step by step",
+                "worked example",
+                "concrete example",
+                "real-life example",
+                "real life example",
+                "ethiopian example",
+            )
         )
         is_practice_req = any(
             k in q_lower for k in ("practice", "quiz me", "test me", "sample question")
         )
+        direct_match = self._search_curriculum_unit(query, norm_subj, grade_level)
         prev_topic = self._get_previous_topic_query(history, query)
-        effective_query = prev_topic if (prev_topic and (is_example_req or is_practice_req or "ethiopian context" in q_lower)) else query
+        effective_query = (
+            query
+            if direct_match
+            else (
+                prev_topic
+                if (
+                    prev_topic
+                    and (
+                        is_example_req
+                        or is_practice_req
+                        or "ethiopian context" in q_lower
+                        or "deeper explanation" in q_lower
+                    )
+                )
+                else query
+            )
+        )
 
         if is_practice_req:
             topic_label = norm_subj or "Curriculum Concept"
@@ -500,6 +528,18 @@ class GeminiClient:
                     f"• **Answer:** {q_item['correct_answer'].upper()}\n"
                     f"• **Explanation:** {q_item['explanation']}"
                 )
+
+        # Exact curated Q&A match (for exam questions & Quiz Me deeper explanations)
+        if not is_practice_req:
+            from ai.curriculum_solver import search_exam_question_bank, solve_math_or_science_problem
+
+            solved = solve_math_or_science_problem(effective_query)
+            if solved:
+                return solved
+
+            qa_match = search_exam_question_bank(effective_query, norm_subj)
+            if qa_match:
+                return qa_match
 
         # Curated classic quick answers (clean Unicode, zero broken LaTeX)
         if "fraction" in effective_query.lower():

@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import os
+import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+
+_BACKEND_DIR = str(Path(__file__).resolve().parent)
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +32,17 @@ logger = setup_logging()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
+    is_serverless = bool(
+        os.environ.get("VERCEL")
+        or os.environ.get("VERCEL_ENV")
+        or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    )
+    try:
+        init_db(engine)
+    except Exception as exc:
+        if not is_serverless:
+            raise
+        logger.exception("Serverless startup database initialization failed: %s", exc)
     yield
 
 
@@ -42,7 +58,7 @@ register_error_handlers(app)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.CORS_ORIGINS,
-    allow_origin_regex=r"^(https?|exp)://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$",
+    allow_origin_regex=r"^(https?|exp)://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$|^https://[a-zA-Z0-9-]+\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -147,7 +163,15 @@ app.include_router(course_router, prefix=settings.API_V1_STR)
 app.include_router(exam_router, prefix=settings.API_V1_STR)
 app.include_router(user_router, prefix=settings.API_V1_STR)
 
-_WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "MyFirstApp" / "dist"
+_BACKEND_ROOT = Path(__file__).resolve().parent
+_WEB_DIST_CANDIDATES = (
+    _BACKEND_ROOT.parent / "MyFirstApp" / "dist",
+    _BACKEND_ROOT / "web_dist",
+)
+_WEB_DIST_DIR = next(
+    (candidate for candidate in _WEB_DIST_CANDIDATES if (candidate / "index.html").is_file()),
+    _WEB_DIST_CANDIDATES[0],
+)
 _WEB_INDEX_HTML = _WEB_DIST_DIR / "index.html"
 _RESERVED_PREFIXES = ("api", "docs", "redoc", "health", "openapi.json", "_expo", "assets")
 

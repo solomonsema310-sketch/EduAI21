@@ -234,6 +234,150 @@ class AuthService:
         db.refresh(user)
         return user
 
+    @staticmethod
+    def _verify_google_id_token(credential: str, client_id: str) -> dict[str, Any]:
+        """Verify a Google ID token using google-auth when installed or Google's tokeninfo endpoint."""
+        try:
+            from google.oauth2 import id_token  # type: ignore
+            from google.auth.transport import requests as google_requests  # type: ignore
+
+            return id_token.verify_oauth2_token(
+                credential,
+                google_requests.Request(),
+                client_id,
+            )
+        except ImportError:
+            import httpx
+
+            try:
+                response = httpx.get(
+                    "https://oauth2.googleapis.com/tokeninfo",
+                    params={"id_token": credential},
+                    timeout=10.0,
+                )
+            except httpx.HTTPError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Could not reach Google to verify your sign-in token.",
+                ) from exc
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid Google credential.",
+                )
+            claims = response.json()
+            aud = str(claims.get("aud") or "").strip()
+            iss = str(claims.get("iss") or "").strip()
+            if aud != client_id or iss not in {"accounts.google.com", "https://accounts.google.com"}:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Google credential audience mismatch.",
+                )
+            return claims
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid Google credential.",
+            ) from exc
+
+    def login_with_google(
+        self,
+        db: Session,
+        credential: str,
+    ) -> dict[str, Any]:
+        if not credential:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Google credential is required.",
+            )
+        google_client_id = (getattr(settings, "GOOGLE_CLIENT_ID", None) or "").strip()
+        if not google_client_id:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Google sign-in is not configured on the server.",
+            )
+
+        claims = self._verify_google_id_token(credential, google_client_id)
+
+        email = str(claims.get("email") or "").strip().lower()
+        raw_verified = claims.get("email_verified")
+        email_verified = (
+            raw_verified.strip().lower() == "true"
+            if isinstance(raw_verified, str)
+            else bool(raw_verified)
+        )
+        if not email or not email_verified:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Google did not provide a verified email address.",
+            )
+
+        picture = str(claims.get("picture") or "").strip() or None
+        user = self.user_repo.get_by_email(db, email)
+        if user is None:
+            full_name = str(claims.get("name") or "").strip() or None
+            base_username = re.sub(r"[^a-z0-9]", "", email.split("@")[0].lower()) or "googleuser"
+            username = f"{base_username}{secrets.randbelow(9999):04d}"
+            while self.user_repo.get_by_username(db, username):
+                username = f"{base_username}{secrets.randbelow(9999):04d}"
+            user = User(
+                email=email,
+                username=username,
+                password_hash=get_password_hash(secrets.token_urlsafe(48)),
+                role=ROLE_STUDENT,
+                full_name=full_name,
+                first_name=str(claims.get("given_name") or "").strip() or None,
+                last_name=str(claims.get("family_name") or "").strip() or None,
+                profile_picture_url=picture,
+                is_active=True,
+                is_verified=True,
+                verification_token=None,
+                verification_expires=None,
+                created_at=_utcnow(),
+                updated_at=_utcnow(),
+            )
+            db.add(user)
+            db.commit()
+            db.refresh(user)
+        elif not getattr(user, "is_active", True):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated")
+        elif getattr(user, "is_suspended", False):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is suspended")
+
+        if not getattr(user, "is_verified", False):
+            user.is_verified = True
+        if picture and not getattr(user, "profile_picture_url", None):
+            user.profile_picture_url = picture
+        user.last_login_at = _utcnow()
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+        token_data = {"sub": str(user.id), "role": user.role, "email": user.email}
+        access_token, access_expire = create_access_token(token_data)
+        refresh_token, refresh_expire = create_refresh_token(token_data)
+        return {
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "bearer",
+            "expires_in": settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            "access_expires_at": access_expire.isoformat(),
+            "refresh_expires_at": refresh_expire.isoformat(),
+            "user": {
+                "id": user.id,
+                "email": user.email,
+                "username": user.username,
+                "full_name": getattr(user, "full_name", None),
+                "first_name": getattr(user, "first_name", None),
+                "last_name": getattr(user, "last_name", None),
+                "role": user.role,
+                "is_active": user.is_active,
+                "is_verified": user.is_verified,
+                "grade_level": getattr(user, "grade_level", None),
+                "profile_picture_url": getattr(user, "profile_picture_url", None),
+            },
+        }
+
     def authenticate_user(
         self, db: Session, email: str, password: str,
     ) -> Optional[User]:

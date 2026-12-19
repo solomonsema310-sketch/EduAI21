@@ -284,6 +284,24 @@ class PaymentService:
             order_by="initiated_at", order="desc",
         )
 
+    def get_payments_by_status(
+        self,
+        db: Session,
+        status: str,
+        page: int = 1,
+        limit: int = 50,
+        page_size: Optional[int] = None,
+    ) -> dict:
+        resolved_page_size = int(page_size if page_size is not None else limit)
+        return self.payment_repo.paginate(
+            db,
+            page,
+            resolved_page_size,
+            filters={"status": status},
+            order_by="initiated_at",
+            order="desc",
+        )
+
     def generate_invoice(
         self,
         db: Session,

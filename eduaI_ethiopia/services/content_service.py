@@ -1,12 +1,18 @@
 from __future__ import annotations
-from typing import Optional, Any
+import json
+import os
+import re
+import uuid
 from datetime import datetime, timezone
+from typing import Any, Optional
 from sqlalchemy.orm import Session
 
+from ai.gemini_client import gemini_client
+from ai.question_generator import QuestionGenerator
+from config.settings import settings
 from database.repositories import BaseRepository
 from models.course import Course, Lesson
-from models.quiz import Quiz, Question
-from ai.question_generator import QuestionGenerator
+from models.quiz import Question, Quiz
 from utils.helpers import generate_slug
 
 
@@ -313,6 +319,234 @@ class ContentService:
                 "Add visuals to improve engagement",
                 "Use culturally relevant examples for Ethiopia",
             ] if not issues else [],
+        }
+
+    def save_temp_upload(self, filename: str, content: bytes) -> str:
+        """Persist uploaded bytes inside /tmp temporary storage (safe on Vercel serverless)."""
+        if not content:
+            raise ValueError("Uploaded file is empty.")
+        max_bytes = int(getattr(settings, "MAX_UPLOAD_SIZE_MB", 25) or 25) * 1024 * 1024
+        if len(content) > max_bytes:
+            raise ValueError(f"File size must be {settings.MAX_UPLOAD_SIZE_MB} MB or less.")
+
+        safe_name = os.path.basename(filename or "upload.bin")
+        safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", safe_name) or "upload.bin"
+        upload_dir = settings.UPLOAD_DIR
+        os.makedirs(upload_dir, exist_ok=True)
+        temp_path = os.path.join(upload_dir, f"{uuid.uuid4().hex}-{safe_name}")
+        with open(temp_path, "wb") as fh:
+            fh.write(content)
+        return temp_path
+
+    def extract_document_text(self, filename: str, content: bytes) -> str:
+        """Store PDF/PPTX temporarily in /tmp, extract readable text, and clean up."""
+        suffix = (filename.rsplit(".", 1)[-1] if "." in (filename or "") else "").lower()
+        if suffix not in {"pdf", "pptx"}:
+            raise ValueError("Only PDF and PPTX files are supported.")
+
+        temp_path = self.save_temp_upload(filename, content)
+        parts: list[str] = []
+        try:
+            if suffix == "pdf":
+                try:
+                    from pypdf import PdfReader
+
+                    reader = PdfReader(temp_path)
+                    for page in reader.pages:
+                        parts.append(page.extract_text() or "")
+                except Exception as exc:
+                    raise ValueError(f"Could not read PDF: {exc}") from exc
+            else:
+                try:
+                    from pptx import Presentation
+
+                    presentation = Presentation(temp_path)
+                    for slide_number, slide in enumerate(presentation.slides, start=1):
+                        slide_parts = [f"Slide {slide_number}"]
+                        for shape in slide.shapes:
+                            if getattr(shape, "has_text_frame", False):
+                                text = getattr(shape.text, "strip", lambda: "")()
+                                if text:
+                                    slide_parts.append(text)
+                            if getattr(shape, "has_table", False):
+                                for row in shape.table.rows:
+                                    slide_parts.append(" | ".join(cell.text.strip() for cell in row.cells))
+                        parts.append("\n".join(slide_parts))
+                except Exception as exc:
+                    raise ValueError(f"Could not read PPTX: {exc}") from exc
+        finally:
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+            except OSError:
+                pass
+
+        text = re.sub(r"\n{3,}", "\n\n", "\n\n".join(parts)).strip()
+        if len(text) < 50:
+            raise ValueError("The document contains too little readable text to generate an exam.")
+        return text[:30000]
+
+    @staticmethod
+    def _parse_mcq_json(raw_text: str, count: int) -> list[dict[str, Any]]:
+        clean = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.IGNORECASE | re.MULTILINE)
+        clean = re.sub(r"\s*```\s*$", "", clean)
+        try:
+            data = json.loads(clean)
+        except json.JSONDecodeError:
+            match = re.search(r"\[.*\]", clean, flags=re.DOTALL)
+            if not match:
+                return []
+            try:
+                data = json.loads(match.group(0))
+            except json.JSONDecodeError:
+                return []
+        if not isinstance(data, list):
+            return []
+
+        questions: list[dict[str, Any]] = []
+        labels = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        for index, item in enumerate(data[:count], start=1):
+            if not isinstance(item, dict):
+                continue
+            question_text = str(item.get("question_text") or "").strip()
+            options = item.get("options")
+            if not question_text or not isinstance(options, list) or len(options) < 2:
+                continue
+            normalized_options: list[dict[str, str]] = []
+            for option_index, option in enumerate(options[:4]):
+                text = option.get("text") or option.get("label") if isinstance(option, dict) else str(option)
+                text = str(text or "").strip()
+                if text:
+                    normalized_options.append({
+                        "id": labels[option_index],
+                        "value": labels[option_index],
+                        "text": text,
+                        "label": text,
+                    })
+            if len(normalized_options) < 2:
+                continue
+            correct_answer = str(item.get("correct_answer") or "A").strip().upper()
+            if len(correct_answer) != 1 or correct_answer not in "ABCD":
+                m = re.search(r"([A-D])", correct_answer)
+                correct_answer = m.group(1) if m else "A"
+            explanation = str(
+                item.get("explanation") or "The correct answer is directly supported by the uploaded document."
+            ).strip()
+            questions.append({
+                "question_text": question_text,
+                "question_type": "multiple_choice",
+                "options": normalized_options,
+                "correct_answer": correct_answer,
+                "explanation": explanation,
+                "display_order": index,
+            })
+        return questions
+
+    def _fallback_mcqs_from_text(
+        self,
+        text: str,
+        count: int,
+        subject: Optional[str] = None,
+        grade_level: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        """Build deterministic document-grounded MCQs with explanations when live LLM is unavailable."""
+        sentences = [
+            re.sub(r"\s+", " ", s).strip()
+            for s in re.split(r"(?<=[.!?])\s+|\n+", text)
+            if 35 <= len(s.strip()) <= 220
+        ]
+        if len(sentences) >= 2:
+            mcqs: list[dict[str, Any]] = []
+            for idx in range(count):
+                fact = sentences[idx % len(sentences)]
+                distractors = [
+                    s for j, s in enumerate(sentences)
+                    if j != (idx % len(sentences))
+                ]
+                while len(distractors) < 3:
+                    distractors.append(f"Unrelated concept outside {subject or 'this document'} unit {len(distractors) + 1}.")
+                options = [
+                    {"id": "A", "value": "A", "text": fact, "label": fact},
+                    {"id": "B", "value": "B", "text": f"Opposite of: {distractors[0][:140]}", "label": f"Opposite of: {distractors[0][:140]}"},
+                    {"id": "C", "value": "C", "text": f"Unverified claim unrelated to: {distractors[1 % len(distractors)][:120]}", "label": f"Unverified claim unrelated to: {distractors[1 % len(distractors)][:120]}"},
+                    {"id": "D", "value": "D", "text": f"None of the statements in {subject or 'the uploaded material'}", "label": f"None of the statements in {subject or 'the uploaded material'}"},
+                ]
+                mcqs.append({
+                    "question_text": f"Based on the uploaded {subject or 'study'} document, which statement is accurate? (Item {idx + 1})",
+                    "question_type": "multiple_choice",
+                    "options": options,
+                    "correct_answer": "A",
+                    "explanation": f"Option A directly matches the uploaded document: \"{fact}\"",
+                    "display_order": idx + 1,
+                })
+            return mcqs
+
+        generated = self.question_generator.generate_questions(
+            topic=subject or "Uploaded Study Material",
+            count=count,
+            subject=subject,
+            grade_level=grade_level,
+        )
+        return [
+            {
+                "question_text": q["question_text"],
+                "question_type": "multiple_choice",
+                "options": q.get("options") or [],
+                "correct_answer": str(q.get("correct_answer") or "A").upper(),
+                "explanation": str(q.get("explanation") or "Supported by core curriculum concepts."),
+                "display_order": i + 1,
+            }
+            for i, q in enumerate(generated)
+        ]
+
+    def generate_mcqs_from_text(
+        self,
+        text: str,
+        subject: Optional[str] = None,
+        grade_level: Optional[str] = None,
+        count: int = 10,
+        difficulty: str = "medium",
+    ) -> list[dict[str, Any]]:
+        """Generate multiple-choice questions with explanation fields from document text."""
+        prompt = (
+            f"Create exactly {count} multiple-choice exam questions from the document text below.\n"
+            f"Subject: {subject or 'General Knowledge'}\n"
+            f"Grade level: {grade_level or 'not specified'}\n"
+            f"Difficulty: {difficulty}\n"
+            "Use only facts from the text. Each question must have exactly four answer options. "
+            "Return strictly a valid JSON array and no markdown. Each item must use keys: "
+            "question_text, options (array of 4 strings), correct_answer (A, B, C, or D), explanation.\n"
+            f"DOCUMENT TEXT:\n{text}"
+        )
+        raw = gemini_client.generate_content(prompt, temperature=0.3, max_tokens=6000)
+        if raw:
+            parsed = self._parse_mcq_json(raw, count)
+            if parsed:
+                return parsed
+        return self._fallback_mcqs_from_text(text, count, subject=subject, grade_level=grade_level)
+
+    def generate_mcqs_from_upload(
+        self,
+        filename: str,
+        content: bytes,
+        subject: Optional[str] = None,
+        grade_level: Optional[str] = None,
+        count: int = 10,
+        difficulty: str = "medium",
+    ) -> dict[str, Any]:
+        """Extract PDF/PPTX text via /tmp storage and generate MCQs with explanations."""
+        extracted_text = self.extract_document_text(filename, content)
+        questions = self.generate_mcqs_from_text(
+            extracted_text,
+            subject=subject,
+            grade_level=grade_level,
+            count=count,
+            difficulty=difficulty,
+        )
+        return {
+            "source_filename": filename,
+            "source_text_chars": len(extracted_text),
+            "questions": questions,
         }
 
 

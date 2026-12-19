@@ -284,3 +284,258 @@ def test_free_course_exam_is_immediately_startable_and_resumable(client: TestCli
     start2 = client.post(f"/api/v1/exams/{qid}/attempts", headers=headers, json={})
     assert start2.status_code == 201
     assert start2.json()["data"]["id"] == attempt_id_1
+
+
+def test_ai_curriculum_solver_handles_math_physics_and_exam_qa(client: TestClient) -> None:
+    headers = {"Authorization": f"Bearer {_register_and_login(client)}"}
+
+    linear = client.post(
+        "/api/v1/ai/tutor",
+        headers=headers,
+        json={"message": "Solve 3x - 7 = 14", "subject": "Mathematics", "grade_level": "Grade 10"},
+    )
+    assert linear.status_code == 200
+    assert "7" in linear.json()["data"]["response"]
+
+    quad = client.post(
+        "/api/v1/ai/tutor",
+        headers=headers,
+        json={"message": "Solve x^2 - 5x + 6 = 0", "subject": "Mathematics", "grade_level": "Grade 10"},
+    )
+    assert quad.status_code == 200
+    quad_text = quad.json()["data"]["response"]
+    assert "3" in quad_text and "2" in quad_text
+
+    physics = client.post(
+        "/api/v1/ai/tutor",
+        headers=headers,
+        json={"message": "Calculate force when m = 5 kg and a = 4 m/s^2", "subject": "Physics", "grade_level": "Grade 10"},
+    )
+    assert physics.status_code == 200
+    assert "20 N" in physics.json()["data"]["response"]
+
+    qa = client.post(
+        "/api/v1/ai/tutor",
+        headers=headers,
+        json={
+            "message": 'Explain why the answer to "Which phylum do insects, spiders, and crustaceans belong to?" is (C)',
+            "subject": "Biology",
+            "grade_level": "Grade 12",
+        },
+    )
+    assert qa.status_code == 200
+    assert "Arthropoda" in qa.json()["data"]["response"]
+
+
+def test_single_question_exam_flag_review_and_explanation(client: TestClient) -> None:
+    """Verify single-question serving, flag persistence, immediate check, and review explanations."""
+    headers = {"Authorization": f"Bearer {_register_and_login(client)}"}
+    db, db_gen = _get_test_db()
+    try:
+        quiz = Quiz(
+            title="Grade 11 Physics Single Question Exam",
+            slug=f"g11-phys-{uuid.uuid4().hex[:6]}",
+            subject="Physics",
+            grade_level="Grade 11",
+            is_published=True,
+            show_correct_answers=True,
+            show_explanations=True,
+            max_attempts=5,
+        )
+        db.add(quiz)
+        db.flush()
+        q1 = Question(
+            quiz_id=quiz.id,
+            question_type="multiple_choice",
+            question_text="What is the SI unit of force?",
+            options=[
+                {"id": "A", "value": "A", "text": "Newton", "label": "Newton"},
+                {"id": "B", "value": "B", "text": "Joule", "label": "Joule"},
+            ],
+            correct_answer="A",
+            explanation="Force equals mass times acceleration, measured in Newtons (kg*m/s^2).",
+            marks=1.0,
+            display_order=1,
+        )
+        q2 = Question(
+            quiz_id=quiz.id,
+            question_type="multiple_choice",
+            question_text="Which quantity is a scalar?",
+            options=[
+                {"id": "A", "value": "A", "text": "Velocity", "label": "Velocity"},
+                {"id": "B", "value": "B", "text": "Speed", "label": "Speed"},
+            ],
+            correct_answer="B",
+            explanation="Speed has magnitude only and no direction, making it a scalar quantity.",
+            marks=1.0,
+            display_order=2,
+        )
+        db.add(q1)
+        db.add(q2)
+        db.commit()
+        qid = quiz.id
+        q1_id = q1.id
+        q2_id = q2.id
+    finally:
+        db_gen.close()
+
+    start = client.post(f"/api/v1/exams/{qid}/attempts", headers=headers, json={})
+    assert start.status_code == 201
+    attempt_id = start.json()["data"]["id"]
+    assert start.json()["data"]["flagged_question_ids"] == []
+    assert "correct_answer" not in start.json()["data"]["questions"][0]
+
+    # Single-question view endpoint (question 1 -> Next -> question 2)
+    single_1 = client.get(f"/api/v1/exams/attempts/{attempt_id}/question/1", headers=headers)
+    assert single_1.status_code == 200
+    d1 = single_1.json()["data"]
+    assert d1["question_number"] == 1
+    assert d1["total_questions"] == 2
+    assert d1["has_previous"] is False
+    assert d1["has_next"] is True
+    assert d1["question"]["id"] == q1_id
+    assert "correct_answer" not in d1["question"]
+
+    # Flag question 2 for review
+    flag_res = client.post(
+        f"/api/v1/exams/attempts/{attempt_id}/questions/{q2_id}/flag",
+        headers=headers,
+        json={"flagged": True},
+    )
+    assert flag_res.status_code == 200
+    assert flag_res.json()["data"]["is_flagged"] is True
+    assert flag_res.json()["data"]["flagged_question_ids"] == [q2_id]
+
+    single_2 = client.get(f"/api/v1/exams/attempts/{attempt_id}/question/2", headers=headers)
+    assert single_2.status_code == 200
+    d2 = single_2.json()["data"]
+    assert d2["question"]["id"] == q2_id
+    assert d2["is_flagged"] is True
+    assert d2["has_previous"] is True
+    assert d2["has_next"] is False
+
+    # Immediate check-question returns correctness & explanation
+    check_res = client.post(
+        f"/api/v1/exams/attempts/{attempt_id}/check-question",
+        headers=headers,
+        json={"question_id": q1_id, "answer": "A"},
+    )
+    assert check_res.status_code == 200
+    assert check_res.json()["data"]["is_correct"] is True
+    assert "Newtons" in check_res.json()["data"]["explanation"]
+
+    # Resume attempt retains flagged_question_ids
+    resumed = client.post(f"/api/v1/exams/{qid}/attempts", headers=headers, json={})
+    assert resumed.status_code == 201
+    assert resumed.json()["data"]["flagged_question_ids"] == [q2_id]
+
+    # Submit attempt and inspect review explanations + flag state
+    submit_res = client.post(
+        f"/api/v1/exams/attempts/{attempt_id}/submit",
+        headers=headers,
+        json={"answers": {str(q1_id): "A", str(q2_id): "A"}, "time_spent_seconds": 45},
+    )
+    assert submit_res.status_code == 200
+    review = submit_res.json()["data"]["review"]
+    assert len(review) == 2
+    assert review[0]["is_flagged"] is False
+    assert "Newtons" in review[0]["explanation"]
+    assert review[1]["is_flagged"] is True
+    assert review[1]["is_correct"] is False
+    assert review[1]["correct_answer"] == "B"
+    assert "scalar" in review[1]["explanation"]
+
+
+def test_tmp_upload_and_document_mcq_generation(client: TestClient, monkeypatch) -> None:
+    """Verify uploads use /tmp storage, clean up temporary files, and generate MCQs with explanations."""
+    import os
+    import sys
+    import tempfile
+    import types
+    from config.settings import settings
+    from services.content_service import content_service
+
+    assert tempfile.gettempdir().lower() in settings.UPLOAD_DIR.lower()
+
+    temp_path = content_service.save_temp_upload("sample notes.pdf", b"%PDF-1.4 sample payload")
+    try:
+        assert os.path.exists(temp_path)
+        assert os.path.dirname(temp_path) == os.path.normpath(settings.UPLOAD_DIR)
+    finally:
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+    # Stub pypdf so extract_document_text runs the /tmp write -> parse -> cleanup path deterministically
+    fake_page = types.SimpleNamespace(
+        extract_text=lambda: (
+            "Photosynthesis converts light energy into chemical energy inside chloroplasts. "
+            "Chlorophyll absorbs red and blue wavelengths of light efficiently. "
+            "Stomata regulate gas exchange of carbon dioxide and oxygen in leaves. "
+            "The Calvin cycle fixes carbon dioxide into glucose in the stroma."
+        )
+    )
+    fake_pypdf = types.SimpleNamespace(PdfReader=lambda _path: types.SimpleNamespace(pages=[fake_page]))
+    monkeypatch.setitem(sys.modules, "pypdf", fake_pypdf)
+
+    before_files = set(os.listdir(settings.UPLOAD_DIR)) if os.path.isdir(settings.UPLOAD_DIR) else set()
+    headers = {"Authorization": f"Bearer {_register_and_login(client)}"}
+    res = client.post(
+        "/api/v1/exams/generate-from-file",
+        headers=headers,
+        files={"file": ("biology_unit1.pdf", b"%PDF-1.4 fake bytes", "application/pdf")},
+        data={"title": "Biology Unit 1 Exam", "subject": "Biology", "grade_level": "Grade 11", "count": "3", "difficulty": "medium"},
+    )
+    assert res.status_code == 201, res.text
+    payload = res.json()["data"]
+    assert payload["questions_generated"] == 3
+    assert payload["source_text_chars"] > 50
+
+    after_files = set(os.listdir(settings.UPLOAD_DIR)) if os.path.isdir(settings.UPLOAD_DIR) else set()
+    assert after_files == before_files
+
+    exam_detail = client.get(f"/api/v1/exams/{payload['id']}", headers=headers)
+    assert exam_detail.status_code == 200
+    assert len(exam_detail.json()["data"]["questions"]) == 3
+
+
+def test_google_auth_config_and_account_creation(client: TestClient, monkeypatch) -> None:
+    """Verify Google OAuth config endpoint and student account creation/login via verified claims."""
+    from config.settings import settings
+    from services.auth_service import AuthService
+
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-google-client.apps.googleusercontent.com")
+    cfg = client.get("/api/v1/auth/google/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["data"] == {
+        "configured": True,
+        "client_id": "test-google-client.apps.googleusercontent.com",
+    }
+
+    email = f"google.student.{uuid.uuid4().hex[:6]}@gmail.com"
+    monkeypatch.setattr(
+        AuthService,
+        "_verify_google_id_token",
+        staticmethod(
+            lambda cred, cid: {
+                "email": email,
+                "email_verified": "true",
+                "name": "Solomon Sema",
+                "given_name": "Solomon",
+                "family_name": "Sema",
+                "picture": "https://example.com/avatar.png",
+            }
+        ),
+    )
+
+    first = client.post("/api/v1/auth/google", json={"credential": "fake-jwt-token"})
+    assert first.status_code == 200, first.text
+    d1 = first.json()["data"]
+    assert d1["access_token"]
+    assert d1["user"]["email"] == email
+    assert d1["user"]["full_name"] == "Solomon Sema"
+    assert d1["user"]["is_verified"] is True
+
+    # Second login with same Google email signs into the same account
+    second = client.post("/api/v1/auth/google", json={"credential": "fake-jwt-token"})
+    assert second.status_code == 200
+    assert second.json()["data"]["user"]["id"] == d1["user"]["id"]

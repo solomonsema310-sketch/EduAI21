@@ -59,25 +59,28 @@ class ExamService:
             validate_grade_level(grade_level)
         if time_limit_minutes is not None:
             validate_positive_int(time_limit_minutes, "time_limit_minutes", allow_zero=True)
+        slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "quiz"
+        slug = f"{slug_base}-{int(_utcnow().timestamp() * 1000)}"
         quiz = Quiz(
             title=title,
+            slug=slug,
             course_id=course_id,
             lesson_id=lesson_id,
-            created_by=created_by,
+            teacher_id=created_by,
             description=description,
             subject=subject,
-            topic=topic,
+            topics=[topic] if topic else [],
             grade_level=grade_level,
             difficulty=difficulty,
             time_limit_minutes=time_limit_minutes,
-            passing_percent=float(passing_percent or 50.0),
-            total_marks=float(total_marks or 100.0),
+            passing_score_percent=float(passing_percent or 50.0),
             is_published=is_published,
+            published_at=_utcnow() if is_published else None,
             shuffle_questions=shuffle_questions,
             show_correct_answers=show_correct_answers,
+            show_explanations=True,
             max_attempts=max_attempts,
             tags=tags or [],
-            total_questions=0,
             created_at=_utcnow(),
             updated_at=_utcnow(),
         )
@@ -166,7 +169,7 @@ class ExamService:
             hints=hints or [],
             marks=float(marks or 1.0),
             negative_marks=float(negative_marks or 0.0),
-            is_partial_credit=is_partial_credit,
+            is_partial_credit_allowed=is_partial_credit,
             display_order=display_order,
             difficulty=difficulty,
             subject=subject,
@@ -178,7 +181,6 @@ class ExamService:
             updated_at=_utcnow(),
         )
         db.add(question)
-        quiz.total_questions = (quiz.total_questions or 0) + 1
         quiz.updated_at = _utcnow()
         db.add(quiz)
         db.commit()
@@ -444,10 +446,10 @@ class ExamService:
             else:
                 incorrect += 1
         quiz = self.quiz_repo.get_by_id(db, int(getattr(attempt, "quiz_id", 0) or 0))
-        passing_percent = float(getattr(quiz, "passing_percent", 50.0) or 50.0)
+        passing_percent = float(getattr(quiz, "passing_score_percent", getattr(quiz, "passing_percent", 50.0)) or 50.0)
         total_marks_quiz = float(getattr(quiz, "total_marks", 0.0) or 0.0)
         if total_marks_quiz <= 0:
-            total_marks_quiz = total_allocated if total_allocated > 0 else 100.0
+            total_marks_quiz = float(getattr(attempt, "total_marks", 0.0) or 0.0) or (total_allocated if total_allocated > 0 else 100.0)
         attempt.total_marks = total_marks_quiz
         attempt.marks_obtained = round(total_obtained, 2)
         attempt.score_percent = round((total_obtained / total_marks_quiz) * 100.0, 2) if total_marks_quiz > 0 else 0.0
@@ -480,6 +482,28 @@ class ExamService:
             filters["quiz_id"] = quiz_id
         return self.attempt_repo.get_all_by_field(db, "user_id", user_id)
 
+    def get_course_grades(
+        self,
+        db: Session,
+        course_id: int,
+        limit: Optional[int] = None,
+    ) -> list:
+        quizzes = self.quiz_repo.get_all_by_field(db, "course_id", course_id)
+        quiz_ids = [int(getattr(quiz, "id", 0) or 0) for quiz in quizzes]
+        quiz_ids = [quiz_id for quiz_id in quiz_ids if quiz_id > 0]
+        if not quiz_ids:
+            return []
+
+        attempts = (
+            db.query(QuizAttempt)
+            .filter(QuizAttempt.quiz_id.in_(quiz_ids))
+            .filter(QuizAttempt.status == STATUS_COMPLETED)
+            .order_by(QuizAttempt.graded_at.desc(), QuizAttempt.created_at.desc())
+        )
+        if limit is not None:
+            attempts = attempts.limit(max(0, int(limit)))
+        return list(attempts.all())
+
     def get_attempt_answers(self, db: Session, attempt_id: int) -> list:
         return db.query(StudentAnswer).filter(StudentAnswer.attempt_id == attempt_id).all()
 
@@ -500,6 +524,309 @@ class ExamService:
     def delete_quiz(self, db: Session, quiz_id: int) -> bool:
         result = self.quiz_repo.delete(db, quiz_id, soft_delete=True)
         return result is not None
+
+    @staticmethod
+    def sanitize_question(question: Question) -> dict[str, Any]:
+        """Serialize a Question without exposing answers or explanations during an active test."""
+        options = []
+        for option in question.options or []:
+            if isinstance(option, dict):
+                options.append({
+                    key: value
+                    for key, value in option.items()
+                    if key.lower() not in {"answer", "correct", "correct_answer", "explanation", "is_correct"}
+                })
+            else:
+                options.append(option)
+        return {
+            "id": question.id,
+            "question_type": question.question_type,
+            "question_text": question.question_text,
+            "options": options,
+            "marks": float(question.marks or 0),
+        }
+
+    @staticmethod
+    def format_explanation(question: Question) -> str:
+        text = (question.explanation or "").strip()
+        if text:
+            return text
+        correct = question.correct_answer
+        if isinstance(correct, str) and correct.strip():
+            return f"The correct option is {correct.strip().upper()}."
+        if correct is not None:
+            return f"The correct answer is {correct}."
+        return "Review the relevant curriculum concept for this question."
+
+    @staticmethod
+    def get_flagged_question_ids(attempt: QuizAttempt) -> list[int]:
+        meta = attempt.additional_metadata if isinstance(attempt.additional_metadata, dict) else {}
+        raw = meta.get("flagged_question_ids") or []
+        return [int(x) for x in raw if str(x).isdigit()]
+
+    def create_exam_from_document(
+        self,
+        db: Session,
+        filename: str,
+        content: bytes,
+        title: str = "Generated Exam",
+        subject: Optional[str] = None,
+        grade_level: Optional[str] = None,
+        count: int = 10,
+        difficulty: str = "medium",
+        is_published: bool = True,
+        created_by: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Extract PDF/PPTX text via /tmp storage, generate MCQs with explanations, and persist quiz."""
+        from services.content_service import content_service
+
+        if count < 1 or count > 50:
+            raise ValueError("Question count must be between 1 and 50.")
+        if difficulty not in {"easy", "medium", "hard"}:
+            raise ValueError("Difficulty must be easy, medium, or hard.")
+
+        generated_bundle = content_service.generate_mcqs_from_upload(
+            filename=filename,
+            content=content,
+            subject=subject,
+            grade_level=grade_level,
+            count=count,
+            difficulty=difficulty,
+        )
+        questions = generated_bundle["questions"]
+        if not questions:
+            raise ValueError("Could not generate usable multiple-choice questions from the uploaded file.")
+
+        slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "generated-exam"
+        slug = f"{slug_base}-{_utcnow().strftime('%Y%m%d%H%M%S')}-{int(created_by or 0)}"
+        suffix_tag = "pdf" if (filename or "").lower().endswith(".pdf") else "pptx"
+        quiz = Quiz(
+            title=(title or "Generated Exam").strip()[:500] or "Generated Exam",
+            slug=slug,
+            description=f"Generated from {filename}.",
+            instructions="Choose the best answer for each question.",
+            quiz_type="generated",
+            difficulty=difficulty,
+            subject=subject,
+            grade_level=grade_level,
+            topics=[subject] if subject else [],
+            tags=["generated", suffix_tag],
+            passing_score_percent=50.0,
+            max_attempts=3,
+            shuffle_options=True,
+            show_correct_answers=True,
+            show_explanations=True,
+            is_published=is_published,
+            published_at=_utcnow() if is_published else None,
+            additional_metadata={
+                "source_filename": filename,
+                "source_text_chars": generated_bundle["source_text_chars"],
+            },
+            created_at=_utcnow(),
+            updated_at=_utcnow(),
+        )
+        db.add(quiz)
+        db.flush()
+
+        for q in questions:
+            db.add(
+                Question(
+                    quiz_id=quiz.id,
+                    question_type="multiple_choice",
+                    difficulty=difficulty,
+                    subject=subject,
+                    grade_level=grade_level,
+                    question_text=q["question_text"],
+                    options=q["options"],
+                    correct_answer=q["correct_answer"],
+                    acceptable_answers=[q["correct_answer"]],
+                    explanation=q["explanation"],
+                    marks=1.0,
+                    display_order=q["display_order"],
+                    created_by=created_by,
+                    is_active=True,
+                    additional_metadata={"source_filename": filename, "source_type": "uploaded_document"},
+                )
+            )
+        db.commit()
+        db.refresh(quiz)
+
+        return {
+            "quiz": quiz,
+            "questions_generated": len(questions),
+            "source_text_chars": generated_bundle["source_text_chars"],
+        }
+
+    def toggle_question_flag(
+        self,
+        db: Session,
+        attempt_id: int,
+        user_id: int,
+        question_id: int,
+        flagged: Optional[bool] = None,
+    ) -> dict[str, Any]:
+        """Flag or unflag a question for review inside an active attempt."""
+        attempt = db.get(QuizAttempt, attempt_id)
+        if attempt is None or attempt.user_id != user_id:
+            raise LookupError("Exam attempt not found.")
+        if attempt.status != STATUS_IN_PROGRESS:
+            raise RuntimeError("This exam attempt has already been submitted.")
+
+        question = (
+            db.query(Question)
+            .filter(
+                Question.id == question_id,
+                Question.quiz_id == attempt.quiz_id,
+                Question.is_active.is_(True),
+                Question.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if question is None:
+            raise LookupError("Question not found in this exam.")
+
+        current_flags = self.get_flagged_question_ids(attempt)
+        currently_flagged = question_id in current_flags
+        next_state = (not currently_flagged) if flagged is None else bool(flagged)
+        if next_state and not currently_flagged:
+            current_flags.append(question_id)
+        elif not next_state and currently_flagged:
+            current_flags = [qid for qid in current_flags if qid != question_id]
+
+        meta = dict(attempt.additional_metadata) if isinstance(attempt.additional_metadata, dict) else {}
+        meta["flagged_question_ids"] = current_flags
+        attempt.additional_metadata = meta
+        attempt.updated_at = _utcnow()
+        db.add(attempt)
+        db.commit()
+        db.refresh(attempt)
+        return {
+            "attempt_id": attempt.id,
+            "question_id": question_id,
+            "is_flagged": next_state,
+            "flagged_question_ids": current_flags,
+        }
+
+    def get_single_question_for_attempt(
+        self,
+        db: Session,
+        attempt_id: int,
+        user_id: int,
+        question_number: int = 1,
+    ) -> dict[str, Any]:
+        """Serve a single question (1-based) with flag/review metadata for single-question exam UI."""
+        attempt = db.get(QuizAttempt, attempt_id)
+        if attempt is None or attempt.user_id != user_id:
+            raise LookupError("Exam attempt not found.")
+        quiz = db.get(Quiz, attempt.quiz_id)
+        if quiz is None:
+            raise LookupError("Exam not found.")
+
+        questions = (
+            db.query(Question)
+            .filter(
+                Question.quiz_id == quiz.id,
+                Question.is_active.is_(True),
+                Question.deleted_at.is_(None),
+            )
+            .order_by(Question.display_order, Question.id)
+            .all()
+        )
+        if not questions:
+            raise ValueError("This exam has no active questions.")
+
+        total = len(questions)
+        idx = max(0, min(total - 1, int(question_number) - 1))
+        target = questions[idx]
+        flagged_ids = self.get_flagged_question_ids(attempt)
+
+        saved_answers = {
+            ans.question_id: ans.answer_value
+            for ans in db.query(StudentAnswer).filter(StudentAnswer.attempt_id == attempt.id).all()
+            if ans.is_answered
+        }
+
+        return {
+            "attempt_id": attempt.id,
+            "quiz_id": quiz.id,
+            "quiz_title": quiz.title,
+            "question_number": idx + 1,
+            "question_index": idx,
+            "total_questions": total,
+            "has_previous": idx > 0,
+            "has_next": idx < total - 1,
+            "question": self.sanitize_question(target),
+            "is_flagged": target.id in flagged_ids,
+            "flagged_question_ids": flagged_ids,
+            "saved_answer": saved_answers.get(target.id),
+            "answered_question_ids": sorted(saved_answers.keys()),
+        }
+
+    def check_question_answer(
+        self,
+        db: Session,
+        attempt_id: int,
+        user_id: int,
+        question_id: int,
+        answer_value: Any,
+    ) -> dict[str, Any]:
+        """Evaluate a single question during an attempt and return its answer and explanation."""
+        attempt = db.get(QuizAttempt, attempt_id)
+        if attempt is None or attempt.user_id != user_id:
+            raise LookupError("Exam attempt not found.")
+        if attempt.status != STATUS_IN_PROGRESS:
+            raise RuntimeError("This exam attempt has already been submitted.")
+        quiz = db.get(Quiz, attempt.quiz_id)
+        if quiz is None:
+            raise LookupError("Exam not found.")
+
+        question = (
+            db.query(Question)
+            .filter(
+                Question.id == question_id,
+                Question.quiz_id == quiz.id,
+                Question.is_active.is_(True),
+                Question.deleted_at.is_(None),
+            )
+            .first()
+        )
+        if question is None:
+            raise LookupError("Question not found in this exam.")
+
+        _, is_correct = self.calculate_question_marks(question, answer_value)
+        return {
+            "question_id": question.id,
+            "is_correct": is_correct,
+            "correct_answer": question.correct_answer if quiz.show_correct_answers else None,
+            "explanation": self.format_explanation(question) if quiz.show_explanations else None,
+        }
+
+    def build_attempt_review(
+        self,
+        attempt: QuizAttempt,
+        quiz: Quiz,
+        questions: list[Question],
+        answers_by_question: dict[int, StudentAnswer],
+    ) -> list[dict[str, Any]]:
+        flagged_set = set(self.get_flagged_question_ids(attempt))
+        review: list[dict[str, Any]] = []
+        for question in questions:
+            answer = answers_by_question.get(question.id)
+            if answer is None:
+                continue
+            item: dict[str, Any] = {
+                **self.sanitize_question(question),
+                "answer": answer.answer_value,
+                "is_correct": answer.is_correct,
+                "is_flagged": question.id in flagged_set,
+                "marks_obtained": answer.marks_obtained,
+            }
+            if quiz.show_correct_answers:
+                item["correct_answer"] = question.correct_answer
+            if quiz.show_explanations:
+                item["explanation"] = self.format_explanation(question)
+            review.append(item)
+        return review
 
 
 exam_service = ExamService()

@@ -1,8 +1,5 @@
 from __future__ import annotations
 
-import io
-import json
-import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -14,7 +11,6 @@ from api.middlewares.auth_middleware import RequireRole, get_current_user
 from database.connection import get_db
 from models.course import Course, Enrollment
 from models.quiz import Question, Quiz, QuizAttempt, StudentAnswer
-from ai.gemini_client import gemini_client
 from services.exam_service import exam_service
 from services.portal_service import get_randomized_subject_exam, grade_and_save_submission
 from utils.constants import ROLE_STUDENT
@@ -41,28 +37,6 @@ def _quiz_data(quiz: Quiz, question_count: int | None = None) -> dict[str, Any]:
     }
 
 
-def _question_data(question: Question) -> dict[str, Any]:
-    options = []
-    for option in question.options or []:
-        if isinstance(option, dict):
-            options.append({
-                key: value
-                for key, value in option.items()
-                if key.lower() not in {
-                    "answer", "correct", "correct_answer", "explanation", "is_correct",
-                }
-            })
-        else:
-            options.append(option)
-    return {
-        "id": question.id,
-        "question_type": question.question_type,
-        "question_text": question.question_text,
-        "options": options,
-        "marks": float(question.marks or 0),
-    }
-
-
 def _attempt_data(attempt: QuizAttempt, quiz: Quiz) -> dict[str, Any]:
     return {
         "id": attempt.id,
@@ -82,94 +56,8 @@ def _attempt_data(attempt: QuizAttempt, quiz: Quiz) -> dict[str, Any]:
         "started_at": attempt.started_at.isoformat() if attempt.started_at else None,
         "submitted_at": attempt.submitted_at.isoformat() if attempt.submitted_at else None,
         "overall_feedback": attempt.overall_feedback,
+        "flagged_question_ids": exam_service.get_flagged_question_ids(attempt),
     }
-
-
-def _extract_upload_text(filename: str, content: bytes) -> str:
-    suffix = (filename.rsplit(".", 1)[-1] if "." in filename else "").lower()
-    parts: list[str] = []
-
-    if suffix == "pdf":
-        try:
-            from pypdf import PdfReader
-            reader = PdfReader(io.BytesIO(content))
-            for page in reader.pages:
-                parts.append(page.extract_text() or "")
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Could not read PDF: {exc}")
-    elif suffix == "pptx":
-        try:
-            from pptx import Presentation
-            presentation = Presentation(io.BytesIO(content))
-            for slide_number, slide in enumerate(presentation.slides, start=1):
-                slide_parts = [f"Slide {slide_number}"]
-                for shape in slide.shapes:
-                    if getattr(shape, "has_text_frame", False):
-                        text = getattr(shape.text, "strip", lambda: "")()
-                        if text:
-                            slide_parts.append(text)
-                    if getattr(shape, "has_table", False):
-                        for row in shape.table.rows:
-                            slide_parts.append(" | ".join(cell.text.strip() for cell in row.cells))
-                parts.append("\n".join(slide_parts))
-        except Exception as exc:
-            raise HTTPException(status_code=400, detail=f"Could not read PPTX: {exc}")
-    else:
-        raise HTTPException(status_code=400, detail="Only PDF and PPTX files are supported.")
-
-    text = re.sub(r"\n{3,}", "\n\n", "\n\n".join(parts)).strip()
-    if len(text) < 50:
-        raise HTTPException(status_code=422, detail="The document contains too little readable text to generate an exam.")
-    return text[:30000]
-
-
-def _parse_generated_questions(raw_text: str, count: int) -> list[dict[str, Any]]:
-    clean = re.sub(r"^```(?:json)?\s*", "", raw_text.strip(), flags=re.IGNORECASE | re.MULTILINE)
-    clean = re.sub(r"\s*```\s*$", "", clean)
-    try:
-        data = json.loads(clean)
-    except json.JSONDecodeError:
-        match = re.search(r"\[.*\]", clean, flags=re.DOTALL)
-        if not match:
-            return []
-        data = json.loads(match.group(0))
-    if not isinstance(data, list):
-        return []
-
-    questions: list[dict[str, Any]] = []
-    for index, item in enumerate(data[:count], start=1):
-        if not isinstance(item, dict):
-            continue
-        question_text = str(item.get("question_text") or "").strip()
-        options = item.get("options")
-        if not question_text or not isinstance(options, list) or len(options) < 2:
-            continue
-        normalized_options: list[dict[str, str]] = []
-        labels = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-        for option_index, option in enumerate(options[:4]):
-            text = option.get("text") if isinstance(option, dict) else str(option)
-            text = str(text or "").strip()
-            if text:
-                normalized_options.append({
-                    "id": labels[option_index],
-                    "value": labels[option_index],
-                    "text": text,
-                    "label": text,
-                })
-        if len(normalized_options) < 2:
-            continue
-        correct_answer = str(item.get("correct_answer") or "A").strip().upper()
-        if len(correct_answer) != 1 or correct_answer not in "ABCD":
-            match = re.search(r"([A-D])", correct_answer)
-            correct_answer = match.group(1) if match else "A"
-        questions.append({
-            "question_text": question_text,
-            "options": normalized_options,
-            "correct_answer": correct_answer,
-            "explanation": str(item.get("explanation") or "The correct answer is supported by the uploaded document."),
-            "display_order": index,
-        })
-    return questions
 
 
 def _can_access_quiz(db: Session, quiz: Quiz, user_id: int) -> bool:
@@ -268,79 +156,31 @@ async def generate_exam_from_file(
     content = await file.read()
     if len(content) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="File size must be 10 MB or less.")
-    extracted_text = _extract_upload_text(file.filename or "", content)
-
-    prompt = (
-        f"Create exactly {count} multiple-choice exam questions from the document text below.\n"
-        f"Subject: {subject or 'General Knowledge'}\n"
-        f"Grade level: {grade_level or 'not specified'}\n"
-        f"Difficulty: {difficulty}\n"
-        "Use only facts from the text. Each question must have exactly four answer options. "
-        "Return strictly a valid JSON array and no markdown. Each item must use keys: "
-        "question_text, options (array of 4 strings), correct_answer (A, B, C, or D), explanation.\n"
-        f"DOCUMENT TEXT:\n{extracted_text}"
-    )
-    raw = gemini_client.generate_content(prompt, temperature=0.3, max_tokens=6000)
-    if not raw:
-        raise HTTPException(status_code=502, detail="The AI service could not generate questions. Configure GEMINI_API_KEY or try again later.")
-    questions = _parse_generated_questions(raw, count)
-    if not questions:
-        raise HTTPException(status_code=502, detail="The AI service returned no usable multiple-choice questions.")
-
-    slug_base = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "generated-exam"
-    slug = f"{slug_base}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{int(current_user.id)}"
-    quiz = Quiz(
-        title=title.strip()[:500] or "Generated Exam",
-        slug=slug,
-        description=f"Generated from {file.filename}.",
-        instructions="Choose the best answer for each question.",
-        quiz_type="generated",
-        difficulty=difficulty,
-        subject=subject,
-        grade_level=grade_level,
-        topics=[subject] if subject else [],
-        tags=["generated", "pdf" if (file.filename or "").lower().endswith(".pdf") else "pptx"],
-        passing_score_percent=50.0,
-        max_attempts=3,
-        shuffle_options=True,
-        show_correct_answers=True,
-        show_explanations=True,
-        is_published=is_published,
-        published_at=datetime.now(timezone.utc) if is_published else None,
-        additional_metadata={"source_filename": file.filename, "source_text_chars": len(extracted_text)},
-        created_at=datetime.now(timezone.utc),
-        updated_at=datetime.now(timezone.utc),
-    )
-    db.add(quiz)
-    db.flush()
-
-    for generated in questions:
-        db.add(Question(
-            quiz_id=quiz.id,
-            question_type="multiple_choice",
-            difficulty=difficulty,
+    try:
+        result = exam_service.create_exam_from_document(
+            db,
+            filename=file.filename or "",
+            content=content,
+            title=title,
             subject=subject,
             grade_level=grade_level,
-            question_text=generated["question_text"],
-            options=generated["options"],
-            correct_answer=generated["correct_answer"],
-            acceptable_answers=[generated["correct_answer"]],
-            explanation=generated["explanation"],
-            marks=1.0,
-            display_order=generated["display_order"],
-            created_by=current_user.id,
-            is_active=True,
-            additional_metadata={"source_filename": file.filename, "source_type": "uploaded_document"},
-        ))
-    db.commit()
-    db.refresh(quiz)
+            count=count,
+            difficulty=difficulty,
+            is_published=is_published,
+            created_by=int(current_user.id),
+        )
+    except ValueError as exc:
+        detail = str(exc)
+        code = 400 if ("PDF" in detail or "PPTX" in detail or "empty" in detail) else 422
+        raise HTTPException(status_code=code, detail=detail) from exc
 
+    quiz = result["quiz"]
     return {
         "success": True,
         "data": {
-            **_quiz_data(quiz, len(questions)),
-            "questions_generated": len(questions),
-            "source_text_chars": len(extracted_text),
+            **_quiz_data(quiz, result["questions_generated"]),
+            "questions_generated": result["questions_generated"],
+            "source_text_chars": result["source_text_chars"],
         },
     }
 
@@ -425,7 +265,7 @@ async def get_exam(
         "success": True,
         "data": {
             **_quiz_data(quiz, len(questions)),
-            "questions": [_question_data(question) for question in questions],
+            "questions": [exam_service.sanitize_question(question) for question in questions],
         },
     }
 
@@ -470,7 +310,7 @@ async def start_exam_attempt(
             "data": {
                 **_attempt_data(existing_in_progress, quiz),
                 "time_limit_minutes": quiz.time_limit_minutes,
-                "questions": [_question_data(question) for question in questions],
+                "questions": [exam_service.sanitize_question(question) for question in questions],
             },
         }
 
@@ -507,40 +347,56 @@ async def start_exam_attempt(
         "data": {
             **_attempt_data(attempt, quiz),
             "time_limit_minutes": quiz.time_limit_minutes,
-            "questions": [_question_data(question) for question in questions],
+            "questions": [exam_service.sanitize_question(question) for question in questions],
         },
     }
 
 
-def _format_explanation(question: Question) -> str:
-    """Return stored explanation or a clear fallback mentioning the correct answer."""
-    text = (question.explanation or "").strip()
-    if text:
-        return text
-    correct = question.correct_answer
-    if isinstance(correct, str) and correct.strip():
-        return f"The correct option is {correct.strip().upper()}."
-    if correct is not None:
-        return f"The correct answer is {correct}."
-    return "Review the relevant curriculum concept for this question."
+@router.get("/attempts/{attempt_id}/question/{question_number}")
+async def get_exam_attempt_question(
+    attempt_id: int,
+    question_number: int,
+    current_user=Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    if question_number < 1:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="question_number must be at least 1.")
+    try:
+        data = exam_service.get_single_question_for_attempt(
+            db,
+            attempt_id=attempt_id,
+            user_id=int(current_user.id),
+            question_number=question_number,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return {"success": True, "data": data}
 
 
-def _build_review_item(
-    question: Question,
-    answer: StudentAnswer,
-    quiz: Quiz,
-) -> dict[str, Any]:
-    item = {
-        **_question_data(question),
-        "answer": answer.answer_value,
-        "is_correct": answer.is_correct,
-        "marks_obtained": answer.marks_obtained,
-    }
-    if quiz.show_correct_answers:
-        item["correct_answer"] = question.correct_answer
-    if quiz.show_explanations:
-        item["explanation"] = _format_explanation(question)
-    return item
+@router.post("/attempts/{attempt_id}/questions/{question_id}/flag")
+async def flag_exam_question(
+    attempt_id: int,
+    question_id: int,
+    payload: dict[str, Any] = Body(default={}),
+    current_user=Depends(require_student),
+    db: Session = Depends(get_db),
+):
+    flagged = payload.get("flagged") if isinstance(payload, dict) else None
+    try:
+        data = exam_service.toggle_question_flag(
+            db,
+            attempt_id=attempt_id,
+            user_id=int(current_user.id),
+            question_id=question_id,
+            flagged=flagged,
+        )
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return {"success": True, "data": data}
 
 
 @router.post("/attempts/{attempt_id}/check-question")
@@ -550,15 +406,6 @@ async def check_exam_question(
     current_user=Depends(require_student),
     db: Session = Depends(get_db),
 ):
-    attempt = db.get(QuizAttempt, attempt_id)
-    if attempt is None or attempt.user_id != current_user.id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam attempt not found.")
-    if attempt.status != "in_progress":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This exam attempt has already been submitted.")
-    quiz = db.get(Quiz, attempt.quiz_id)
-    if quiz is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found.")
-
     raw_question_id = payload.get("question_id")
     try:
         question_id = int(raw_question_id)
@@ -569,29 +416,19 @@ async def check_exam_question(
     if answer_value is None or (isinstance(answer_value, str) and not answer_value.strip()):
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Select or enter an answer before checking.")
 
-    question = (
-        db.query(Question)
-        .filter(
-            Question.id == question_id,
-            Question.quiz_id == quiz.id,
-            Question.is_active.is_(True),
-            Question.deleted_at.is_(None),
+    try:
+        data = exam_service.check_question_answer(
+            db,
+            attempt_id=attempt_id,
+            user_id=int(current_user.id),
+            question_id=question_id,
+            answer_value=answer_value,
         )
-        .first()
-    )
-    if question is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Question not found in this exam.")
-
-    _, is_correct = exam_service.calculate_question_marks(question, answer_value)
-    return {
-        "success": True,
-        "data": {
-            "question_id": question.id,
-            "is_correct": is_correct,
-            "correct_answer": question.correct_answer if quiz.show_correct_answers else None,
-            "explanation": _format_explanation(question) if quiz.show_explanations else None,
-        },
-    }
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return {"success": True, "data": data}
 
 
 @router.post("/attempts/{attempt_id}/submit")
@@ -702,14 +539,11 @@ async def submit_exam_attempt(
     db.commit()
     db.refresh(attempt)
 
-    review = []
     answers_by_question = {
         answer.question_id: answer
         for answer in db.query(StudentAnswer).filter(StudentAnswer.attempt_id == attempt.id).all()
     }
-    for question in questions:
-        answer = answers_by_question[question.id]
-        review.append(_build_review_item(question, answer, quiz))
+    review = exam_service.build_attempt_review(attempt, quiz, questions, answers_by_question)
     return {
         "success": True,
         "data": {**_attempt_data(attempt, quiz), "review": review},
@@ -730,16 +564,15 @@ async def get_exam_attempt(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Exam not found.")
     data = _attempt_data(attempt, quiz)
     if attempt.status == "completed":
-        questions = {
-            question.id: question
-            for question in db.query(Question).filter(Question.quiz_id == quiz.id).all()
+        ordered_questions = (
+            db.query(Question)
+            .filter(Question.quiz_id == quiz.id)
+            .order_by(Question.display_order, Question.id)
+            .all()
+        )
+        answers_by_question = {
+            answer.question_id: answer
+            for answer in db.query(StudentAnswer).filter(StudentAnswer.attempt_id == attempt.id).all()
         }
-        answer_rows = db.query(StudentAnswer).filter(StudentAnswer.attempt_id == attempt.id).all()
-        review = []
-        for answer in answer_rows:
-            question = questions.get(answer.question_id)
-            if question is None:
-                continue
-            review.append(_build_review_item(question, answer, quiz))
-        data["review"] = review
+        data["review"] = exam_service.build_attempt_review(attempt, quiz, ordered_questions, answers_by_question)
     return {"success": True, "data": data}

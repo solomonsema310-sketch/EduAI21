@@ -68,3 +68,6 @@ class GuestActor(BaseActor):
 
     def is_guest(self) -> bool:
         return True
+
+
+Guest = GuestActor

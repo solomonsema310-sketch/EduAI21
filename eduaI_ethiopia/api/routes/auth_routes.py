@@ -131,6 +131,45 @@ async def login(
         },
     }
 
+
+@router.get("/google/config")
+async def google_config():
+    from config.settings import settings
+
+    client_id = (getattr(settings, "GOOGLE_CLIENT_ID", None) or "").strip()
+    return {
+        "success": True,
+        "data": {
+            "configured": bool(client_id),
+            "client_id": client_id,
+        },
+    }
+
+
+@router.post("/google")
+async def google_login(
+    payload: dict = Body(...),
+    db: Session = Depends(get_db),
+):
+    credential = str(payload.get("credential") or "").strip()
+    if not credential:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Google credential is required.",
+        )
+    result = auth_service.login_with_google(db, credential)
+    user = result.get("user")
+    return {
+        "success": True,
+        "message": "Google sign-in successful.",
+        "data": {
+            "access_token": result.get("access_token"),
+            "refresh_token": result.get("refresh_token"),
+            "token_type": result.get("token_type", "bearer"),
+            "user": user,
+        },
+    }
+
 @router.post("/refresh")
 async def refresh_token(
     payload: dict = Body(...),

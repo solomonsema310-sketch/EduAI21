@@ -16,6 +16,7 @@ class StudentActor(BaseActor):
         "view_course_content", "access_lessons",
         "take_quizzes", "view_own_grades",
         "view_own_analytics", "submit_assignments",
+        "view_own_payments", "view_analytics",
         "use_ai_tutor", "download_certificates",
         "send_messages", "view_notifications",
         "manage_own_notification_settings",

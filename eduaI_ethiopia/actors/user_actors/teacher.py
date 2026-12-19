@@ -12,6 +12,7 @@ class TeacherActor(BaseActor):
     permissions = {
         "view_own_profile", "edit_own_profile",
         "create_course", "edit_course", "delete_course", "grade_quizzes",
+        "publish_course", "create_exam", "edit_exam", "create_content", "view_analytics",
         "edit_own_course", "delete_own_course",
         "publish_own_course", "manage_own_course_content",
         "create_lesson", "edit_own_lesson", "delete_own_lesson",

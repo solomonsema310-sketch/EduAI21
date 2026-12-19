@@ -83,3 +83,18 @@ def test_fastapi_startup_lifespan_initializes_database(tmp_path: Path) -> None:
 def test_resolve_engine_url_anchors_relative_sqlite() -> None:
     resolved = resolve_engine_url("sqlite:///./eduai.db")
     assert resolved.endswith("/eduaI_ethiopia/eduai.db")
+
+
+def test_resolve_engine_url_uses_temp_dir_on_vercel(tmp_path: Path, monkeypatch) -> None:
+    import tempfile
+
+    fake_tmp = tmp_path / "vercel_tmp"
+    fake_tmp.mkdir()
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setattr(tempfile, "gettempdir", lambda: str(fake_tmp))
+
+    for url in ("sqlite:///./eduai.db", "sqlite:///eduai.db"):
+        resolved = resolve_engine_url(url)
+        expected_prefix = f"sqlite:///{fake_tmp.as_posix()}"
+        assert resolved.startswith(expected_prefix)
+        assert resolved.endswith("/eduai.db")

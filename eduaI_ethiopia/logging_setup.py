@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -20,8 +21,16 @@ HEALTH_CHECK_PATH = ROOT_DIR / "health_check.txt"
 _LOGGING_CONFIGURED = False
 
 
+def _is_serverless() -> bool:
+    return bool(
+        os.environ.get("VERCEL")
+        or os.environ.get("VERCEL_ENV")
+        or os.environ.get("AWS_LAMBDA_FUNCTION_NAME")
+    )
+
+
 def setup_logging(level: int = logging.INFO) -> logging.Logger:
-    """Configure root structured logging to console and server_log.txt without duplicate handlers."""
+    """Configure console logging and add server_log.txt when the filesystem allows it."""
     global _LOGGING_CONFIGURED
     root_logger = logging.getLogger()
     root_logger.setLevel(level)
@@ -32,19 +41,6 @@ def setup_logging(level: int = logging.INFO) -> logging.Logger:
     )
 
     if not _LOGGING_CONFIGURED:
-        SERVER_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        existing_file_paths = {
-            os.path.abspath(getattr(h, "baseFilename", ""))
-            for h in root_logger.handlers
-            if isinstance(h, logging.FileHandler)
-        }
-        target_path = os.path.abspath(str(SERVER_LOG_PATH))
-        if target_path not in existing_file_paths:
-            file_handler = logging.FileHandler(target_path, mode="a", encoding="utf-8")
-            file_handler.setLevel(level)
-            file_handler.setFormatter(formatter)
-            root_logger.addHandler(file_handler)
-
         if not any(
             isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
             for h in root_logger.handlers
@@ -53,6 +49,24 @@ def setup_logging(level: int = logging.INFO) -> logging.Logger:
             console_handler.setLevel(level)
             console_handler.setFormatter(formatter)
             root_logger.addHandler(console_handler)
+
+        if not _is_serverless():
+            existing_file_paths = {
+                os.path.abspath(getattr(h, "baseFilename", ""))
+                for h in root_logger.handlers
+                if isinstance(h, logging.FileHandler)
+            }
+            target_path = os.path.abspath(str(SERVER_LOG_PATH))
+            if target_path not in existing_file_paths:
+                try:
+                    SERVER_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                    file_handler = logging.FileHandler(target_path, mode="a", encoding="utf-8")
+                except OSError as exc:
+                    root_logger.warning("Could not open server_log.txt; using console logging: %s", exc)
+                else:
+                    file_handler.setLevel(level)
+                    file_handler.setFormatter(formatter)
+                    root_logger.addHandler(file_handler)
 
         # Prevent SQLAlchemy echo=True from duplicating queries via root propagation
         logging.getLogger("sqlalchemy.engine").propagate = False
@@ -74,12 +88,17 @@ def check_db_connection(db_engine: Any) -> tuple[bool, str]:
 
 
 def write_health_check_log(payload: dict[str, Any]) -> None:
-    """Persist structured health status output to health_check.txt."""
+    """Persist structured health status output to health_check.txt (or /tmp on serverless)."""
+    target_path = (
+        Path(tempfile.gettempdir()) / "eduai_health_check.txt"
+        if _is_serverless()
+        else HEALTH_CHECK_PATH
+    )
     try:
-        HEALTH_CHECK_PATH.parent.mkdir(parents=True, exist_ok=True)
+        target_path.parent.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(timezone.utc).isoformat()
         line = f"[{timestamp}] {json.dumps(payload, ensure_ascii=False)}\n"
-        with open(HEALTH_CHECK_PATH, "w", encoding="utf-8") as fh:
+        with open(target_path, "w", encoding="utf-8") as fh:
             fh.write("EduAI Ethiopia - Health Check Report\n")
             fh.write("=" * 50 + "\n")
             fh.write(line)
