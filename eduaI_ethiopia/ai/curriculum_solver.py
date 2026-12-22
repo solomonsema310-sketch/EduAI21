@@ -211,8 +211,152 @@ def _solve_arithmetic(query: str) -> Optional[str]:
     return None
 
 
+def _solve_percentage(query: str) -> Optional[str]:
+    q = query.lower().strip()
+    m1 = re.search(r"(\d+(?:\.\d+)?)\s*%\s*(?:of)\s*(\d+(?:\.\d+)?)", q)
+    if m1:
+        pct, base = float(m1.group(1)), float(m1.group(2))
+        ans = (pct / 100.0) * base
+        return (
+            f"**Step-by-Step Percentage Calculation (`{_fmt_num(pct)}% of {_fmt_num(base)}`):**\n\n"
+            f"1. **Convert percentage to decimal/fraction:** `{_fmt_num(pct)}% = {_fmt_num(pct)} / 100 = {_fmt_num(pct / 100.0)}`\n"
+            f"2. **Multiply by the total:** `{_fmt_num(pct / 100.0)} × {_fmt_num(base)} = `**`{_fmt_num(ans)}`**"
+        )
+    m2 = re.search(r"(?:what\s+(?:percent|%)\s+is\s+)(\d+(?:\.\d+)?)\s*(?:out\s+of|of|/)\s*(\d+(?:\.\d+)?)", q)
+    if m2:
+        part, whole = float(m2.group(1)), float(m2.group(2))
+        if whole != 0:
+            pct = (part / whole) * 100.0
+            return (
+                f"**Step-by-Step Percentage Ratio (`{_fmt_num(part)} out of {_fmt_num(whole)}`):**\n\n"
+                f"1. **Divide part by whole:** `{_fmt_num(part)} / {_fmt_num(whole)} = {_fmt_num(part / whole)}`\n"
+                f"2. **Multiply by 100%:** `{_fmt_num(part / whole)} × 100% = `**`{_fmt_num(pct)}%`**"
+            )
+    return None
+
+
+def _solve_statistics(query: str) -> Optional[str]:
+    q = query.lower()
+    if not any(k in q for k in ("mean", "average", "median")):
+        return None
+    nums = [float(x) for x in re.findall(r"(?<![a-zA-Z])-?\d+(?:\.\d+)?", query)]
+    if len(nums) < 2:
+        return None
+    sorted_nums = sorted(nums)
+    total = sum(nums)
+    n = len(nums)
+    mean_val = total / n
+    mid = n // 2
+    median_val = sorted_nums[mid] if n % 2 == 1 else (sorted_nums[mid - 1] + sorted_nums[mid]) / 2.0
+    return (
+        "**Step-by-Step Statistics Solution:**\n\n"
+        f"• **Data values ({n} items):** `{', '.join(_fmt_num(x) for x in nums)}`\n"
+        f"• **Sorted order:** `{', '.join(_fmt_num(x) for x in sorted_nums)}`\n"
+        f"1. **Mean (Average):** `Sum / Count = {_fmt_num(total)} / {n} = `**`{_fmt_num(mean_val)}`**\n"
+        f"2. **Median (Middle value):** **`{_fmt_num(median_val)}`**"
+    )
+
+
 def _solve_physics_or_geometry(query: str) -> Optional[str]:
     q = query.lower()
+
+    # Percentage & statistics
+    for stat_fn in (_solve_percentage, _solve_statistics):
+        hit = stat_fn(query)
+        if hit:
+            return hit
+
+    # Speed / velocity: v = d / t
+    if any(k in q for k in ("speed", "velocity")) and "kinetic" not in q and "wave" not in q:
+        d_m = re.search(r"(?:d|distance)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)\s*(?:m|km)?", q)
+        t_m = re.search(r"(?:t|time)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)\s*(?:s|sec|seconds|h|hr|hours)?", q)
+        if d_m and t_m:
+            d_val, t_val = float(d_m.group(1)), float(t_m.group(1))
+            if t_val != 0:
+                return (
+                    "**Physics Solution — Average Speed (`v = d / t`):**\n\n"
+                    f"1. **Given:** Distance `d = {_fmt_num(d_val)}`, Time `t = {_fmt_num(t_val)}`\n"
+                    f"2. **Calculation:** `v = {_fmt_num(d_val)} / {_fmt_num(t_val)} = `**`{_fmt_num(d_val / t_val)}`** (m/s or km/h)"
+                )
+
+    # Density: rho = m / V
+    if "density" in q:
+        m_m = re.search(r"(?:m|mass)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        v_m = re.search(r"(?:v|volume)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        if m_m and v_m:
+            m_val, v_val = float(m_m.group(1)), float(v_m.group(1))
+            if v_val != 0:
+                return (
+                    "**Science Solution — Density (`ρ = m / V`):**\n\n"
+                    f"1. **Given:** Mass `m = {_fmt_num(m_val)}`, Volume `V = {_fmt_num(v_val)}`\n"
+                    f"2. **Calculation:** `ρ = {_fmt_num(m_val)} / {_fmt_num(v_val)} = `**`{_fmt_num(m_val / v_val)}`**"
+                )
+
+    # Potential Energy: PE = m * g * h
+    if "potential energy" in q:
+        m_m = re.search(r"(?:m|mass)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        h_m = re.search(r"(?:h|height)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        if m_m and h_m:
+            m_val, h_val = float(m_m.group(1)), float(h_m.group(1))
+            g_m = re.search(r"(?:g|gravity)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+            g_val = float(g_m.group(1)) if g_m else 9.8
+            pe = m_val * g_val * h_val
+            return (
+                "**Physics Solution — Gravitational Potential Energy (`PE = m · g · h`):**\n\n"
+                f"1. **Given:** `m = {_fmt_num(m_val)} kg`, `h = {_fmt_num(h_val)} m`, `g = {_fmt_num(g_val)} m/s²`\n"
+                f"2. **Calculation:** `PE = {_fmt_num(m_val)} × {_fmt_num(g_val)} × {_fmt_num(h_val)} = `**`{_fmt_num(pe)} J`**"
+            )
+
+    # Molarity: M = n / V
+    if "molarity" in q:
+        n_m = re.search(r"(?:n|moles?)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        v_m = re.search(r"(?:v|volume)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        if n_m and v_m:
+            n_val, v_val = float(n_m.group(1)), float(v_m.group(1))
+            if v_val != 0:
+                return (
+                    "**Chemistry Solution — Molarity (`M = n / V`):**\n\n"
+                    f"1. **Given:** Moles `n = {_fmt_num(n_val)} mol`, Volume `V = {_fmt_num(v_val)} L`\n"
+                    f"2. **Calculation:** `M = {_fmt_num(n_val)} / {_fmt_num(v_val)} = `**`{_fmt_num(n_val / v_val)} mol/L (M)`**"
+                )
+
+    # Circle area / circumference
+    if "circle" in q and any(k in q for k in ("area", "circumference", "perimeter")):
+        r_m = re.search(r"(?:r|radius)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        d_m = re.search(r"(?:d|diameter)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        r_val = float(r_m.group(1)) if r_m else (float(d_m.group(1)) / 2.0 if d_m else None)
+        if r_val is not None:
+            area = math.pi * (r_val**2)
+            circ = 2 * math.pi * r_val
+            return (
+                f"**Geometry Solution — Circle (`r = {_fmt_num(r_val)}`):**\n\n"
+                f"• **Area (`A = πr²`):** `π × ({_fmt_num(r_val)})² ≈ `**`{_fmt_num(area)}`**\n"
+                f"• **Circumference (`C = 2πr`):** `2 × π × {_fmt_num(r_val)} ≈ `**`{_fmt_num(circ)}`**"
+            )
+
+    # Triangle area
+    if "triangle" in q and "area" in q:
+        b_m = re.search(r"(?:b|base)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        h_m = re.search(r"(?:h|height)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        if b_m and h_m:
+            b_val, h_val = float(b_m.group(1)), float(h_m.group(1))
+            return (
+                "**Geometry Solution — Triangle Area (`A = ½ · b · h`):**\n\n"
+                f"1. **Given:** Base `b = {_fmt_num(b_val)}`, Height `h = {_fmt_num(h_val)}`\n"
+                f"2. **Calculation:** `A = 0.5 × {_fmt_num(b_val)} × {_fmt_num(h_val)} = `**`{_fmt_num(0.5 * b_val * h_val)}`**"
+            )
+
+    # Rectangle area / perimeter
+    if "rectangle" in q and any(k in q for k in ("area", "perimeter")):
+        l_m = re.search(r"(?:l|length)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        w_m = re.search(r"(?:w|width)\s*(?:=|is|of)?\s*(\d+(?:\.\d+)?)", q)
+        if l_m and w_m:
+            l_val, w_val = float(l_m.group(1)), float(w_m.group(1))
+            return (
+                f"**Geometry Solution — Rectangle (`l = {_fmt_num(l_val)}, w = {_fmt_num(w_val)}`):**\n\n"
+                f"• **Area (`l × w`):** **`{_fmt_num(l_val * w_val)}`**\n"
+                f"• **Perimeter (`2(l + w)`):** **`{_fmt_num(2 * (l_val + w_val))}`**"
+            )
 
     # Force: F = m * a
     if "force" in q or "newton" in q:
@@ -349,11 +493,12 @@ def search_exam_question_bank(query: str, subject: Optional[str] = None) -> Opti
             if not item_tokens or not q_tokens:
                 continue
             overlap = len(q_tokens & item_tokens)
-            if overlap < 3:
+            if overlap < 2:
                 continue
-            ratio = overlap / max(len(q_tokens), len(item_tokens))
-            score = ratio + subj_bonus
-            if ratio >= 0.55 and score > best_score:
+            recall = overlap / max(1, len(q_tokens))
+            jaccard = overlap / max(1, len(q_tokens | item_tokens))
+            score = max(recall, jaccard) + subj_bonus
+            if (recall >= 0.45 or jaccard >= 0.45 or overlap >= 3) and score > best_score:
                 best_score = score
                 best_item = (ex_subj, q)
         if best_score >= 2.0:
@@ -388,3 +533,136 @@ def search_exam_question_bank(query: str, subject: Optional[str] = None) -> Opti
     if explanation:
         lines.append(f"• **Why It Is Correct:** {explanation}")
     return "\n".join(lines)
+
+
+_CURATED_TOPICS: tuple[tuple[tuple[str, ...], str], ...] = (
+    (
+        ("mitosis", "meiosis", "cell division"),
+        "**Cell Division — Mitosis vs. Meiosis:**\n\n"
+        "• **Mitosis:** Produces **2 genetically identical diploid (2n) daughter cells** for growth, tissue repair, and asexual reproduction (Stages: Prophase, Metaphase, Anaphase, Telophase).\n"
+        "• **Meiosis:** Produces **4 genetically unique haploid (n) gametes** (sperm/egg) through two divisions (Meiosis I & II), involving crossing-over in Prophase I for genetic variation.\n"
+        "• **Exam Tip:** Remember **M**itosis = **M**ake identical cells (2n → 2n); **Me**iosis = ha**lf** chromosome number for reproduction (2n → n).",
+    ),
+    (
+        ("dna", "rna", "replication", "transcription", "translation", "nucleic"),
+        "**Nucleic Acids — DNA, RNA & Protein Synthesis:**\n\n"
+        "• **DNA (Deoxyribonucleic Acid):** Double-stranded helix storing genetic instructions; bases **A–T** and **G–C**.\n"
+        "• **RNA (Ribonucleic Acid):** Single-stranded molecule with Uracil (**U**) instead of Thymine (**T**); includes mRNA, tRNA, and rRNA.\n"
+        "• **Central Dogma:** `DNA --(Transcription in nucleus)--> mRNA --(Translation at ribosome)--> Protein`.",
+    ),
+    (
+        ("osmosis", "diffusion", "active transport", "tonicity", "hypertonic", "hypotonic"),
+        "**Cell Transport — Diffusion, Osmosis & Active Transport:**\n\n"
+        "• **Diffusion:** Passive movement of particles from **high to low concentration** (no ATP needed).\n"
+        "• **Osmosis:** Diffusion of **water molecules** across a selectively permeable membrane from high water potential (hypotonic) to low water potential (hypertonic).\n"
+        "• **Active Transport:** Movement **against** a concentration gradient (low → high) using **ATP energy** and carrier proteins.",
+    ),
+    (
+        ("enzyme", "substrate", "catalyst", "active site", "denature"),
+        "**Enzymes in Biology:**\n\n"
+        "• **Definition:** Biological protein catalysts that speed up metabolic reactions by lowering **activation energy** without being consumed.\n"
+        "• **Mechanism:** The substrate binds specifically to the enzyme's **active site** (*lock-and-key* / *induced-fit* model).\n"
+        "• **Factors:** Rate increases with temperature up to the **optimum** (~37 °C in humans), after which extreme heat or pH **denatures** the active site.",
+    ),
+    (
+        ("respiration", "atp", "glycolysis", "krebs", "aerobic", "anaerobic"),
+        "**Cellular Respiration (`C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + ATP`):**\n\n"
+        "• **Aerobic Respiration:** Occurs in cytoplasm (Glycolysis → 2 ATP) and **mitochondria** (Krebs Cycle + Electron Transport Chain → ~36–38 ATP total).\n"
+        "• **Anaerobic Respiration (Fermentation):** Occurs without O₂, yielding **2 ATP** plus **lactic acid** (in muscles) or **ethanol + CO₂** (in yeast, e.g., fermenting *teff* batter for injera).",
+    ),
+    (
+        ("bond", "ionic", "covalent", "metallic", "electronegativity"),
+        "**Chemical Bonding:**\n\n"
+        "• **Ionic Bond:** **Transfer** of valence electrons between a metal and non-metal forming oppositely charged ions (e.g., Na⁺Cl⁻). High melting point; conducts electricity when molten or dissolved.\n"
+        "• **Covalent Bond:** **Sharing** of electron pairs between non-metals (e.g., H₂O, CO₂, CH₄).\n"
+        "• **Metallic Bond:** Positive metal cations held together by a sea of delocalized electrons (explains conductivity and malleability).",
+    ),
+    (
+        ("acid", "base", "alkali", "ph ", "neutralization", "buffer", "titration"),
+        "**Acids, Bases & the pH Scale (0–14):**\n\n"
+        "• **Acids (`pH < 7`):** Proton (H⁺) donors (Brønsted–Lowry); turn blue litmus red (e.g., HCl, H₂SO₄, citric acid).\n"
+        "• **Bases (`pH > 7`):** Proton (H⁺) acceptors / OH⁻ donors; turn red litmus blue (e.g., NaOH, NH₃).\n"
+        "• **Formula & Neutralization:** `pH = −log₁₀[H⁺]`; `Acid + Base → Salt + Water`.",
+    ),
+    (
+        ("periodic table", "atom", "proton", "neutron", "electron", "isotope", "valence"),
+        "**Atomic Structure & Periodic Table:**\n\n"
+        "• **Subatomic Particles:** Protons (`+1`, in nucleus), Neutrons (`0`, in nucleus), Electrons (`−1`, in shells).\n"
+        "• **Atomic Number (`Z`):** Number of protons (defines the element). **Mass Number (`A`):** Protons + Neutrons.\n"
+        "• **Isotopes:** Atoms of the same element with equal protons (`Z`) but different neutrons (`A`).\n"
+        "• **Periodic Trends:** Across a period (left → right), atomic radius decreases and electronegativity/ionization energy increase.",
+    ),
+    (
+        ("trigonometry", "sine", "cosine", "tangent", "sin ", "cos ", "tan ", "sohcahtoa"),
+        "**Right-Triangle Trigonometry (`SOH-CAH-TOA`):**\n\n"
+        "• `sin θ = Opposite / Hypotenuse`\n"
+        "• `cos θ = Adjacent / Hypotenuse`\n"
+        "• `tan θ = Opposite / Adjacent = sin θ / cos θ`\n"
+        "• **Fundamental Identity:** `sin²θ + cos²θ = 1`.",
+    ),
+    (
+        ("derivative", "integral", "calculus", "differentiation", "chain rule", "limit"),
+        "**Calculus — Derivatives & Integrals:**\n\n"
+        "• **Power Rule (Derivative):** `d/dx (xⁿ) = n·xⁿ⁻¹` (measures instantaneous rate of change / slope).\n"
+        "• **Chain Rule:** `d/dx [f(g(x))] = f'(g(x)) · g'(x)`.\n"
+        "• **Power Rule (Integral):** `∫ xⁿ dx = xⁿ⁺¹ / (n + 1) + C` (`n ≠ −1`), finding area under a curve.",
+    ),
+    (
+        ("logarithm", "log ", "exponential"),
+        "**Logarithms & Exponents (`log_b(x) = y ⇔ bʸ = x`):**\n\n"
+        "• **Product Rule:** `log_b(AB) = log_b(A) + log_b(B)`\n"
+        "• **Quotient Rule:** `log_b(A/B) = log_b(A) − log_b(B)`\n"
+        "• **Power Rule:** `log_b(Aᵏ) = k · log_b(A)`\n"
+        "• **Base Rules:** `log_b(1) = 0` and `log_b(b) = 1`.",
+    ),
+    (
+        ("supply", "demand", "inflation", "gdp", "fiscal", "monetary", "elasticity", "multiplier"),
+        "**Economics Core Principles:**\n\n"
+        "• **Law of Demand & Supply:** As price rises, quantity demanded falls (inverse) while quantity supplied rises (direct); **equilibrium** occurs where `Q_d = Q_s`.\n"
+        "• **GDP (`Y = C + I + G + (X − M)`):** Total market value of final goods and services produced within a country in one year.\n"
+        "• **Fiscal vs. Monetary Policy:** Fiscal uses government spending (`G`) & taxes (`T`); Monetary uses central bank interest rates & money supply to stabilize prices and inflation.",
+    ),
+    (
+        ("rift valley", "tectonic", "agro-ecological", "climate", "gis", "raster", "vector", "population"),
+        "**Geography Essentials (Ethiopian & Global Context):**\n\n"
+        "• **East African Rift Valley:** A divergent plate boundary splitting Ethiopia northeast-to-southwest (Afar Triangle down through Lake Ziway, Hawassa, and Chamo).\n"
+        "• **Ethiopia's Traditional Agro-Ecological Zones (by altitude):** **Bereha** (`<500 m`), **Kolla** (`500–1,500 m`), **Woina Dega** (`1,500–2,300 m` — main cereal belt), **Dega** (`2,300–3,200 m`), and **Wurch** (`>3,200 m`).\n"
+        "• **GIS Models:** **Vector** uses points, lines, and polygons (boundaries/roads); **Raster** uses grid pixels (elevation/satellite imagery).",
+    ),
+    (
+        ("sql", "database", "normalization", "1nf", "2nf", "3nf", "python", "inheritance", "algorithm", "osi"),
+        "**Information Technology & Computer Science:**\n\n"
+        "• **Database Normalization:** **1NF** (atomic values, no repeating groups) → **2NF** (no partial dependency on composite key) → **3NF** (no transitive non-key dependencies).\n"
+        "• **SQL Filtering:** `WHERE` filters individual rows **before** grouping; `HAVING` filters grouped aggregates **after** `GROUP BY`.\n"
+        "• **Python OOP:** Classes group data + methods; **inheritance** (`class Child(Parent):`) reuses and extends parent behavior.",
+    ),
+    (
+        ("conditional", "relative clause", "inversion", "passive voice", "tense", "grammar", "simile", "metaphor"),
+        "**English Grammar & Writing Skills:**\n\n"
+        "• **Zero / 1st / 2nd / 3rd Conditionals:**\n"
+        "  • 1st (real future): `If + Present Simple, will + V₁`\n"
+        "  • 2nd (unreal present): `If + Past Simple, would + V₁`\n"
+        "  • 3rd (unreal past): `If + had + V₃, would have + V₃`\n"
+        "• **Active vs. Passive:** Active puts the doer first (*The student solved the problem*); Passive puts the receiver first (*The problem was solved by the student*).\n"
+        "• **Defining vs. Non-Defining Relative Clauses:** Defining clauses give essential info without commas; non-defining clauses add extra info inside commas.",
+    ),
+    (
+        ("aksum", "lalibela", "oau", "african union", "tewodros", "menelik", "wuchale", "1931 constitution"),
+        "**Ethiopian & African History:**\n\n"
+        "• **Aksumite Kingdom:** Ancient Red Sea trade empire (Adulis port, Ge'ez script, King Ezana, obelisks/stelae).\n"
+        "• **Lalibela (12th–13th c.):** Famous rock-hewn monolithic churches built under King Gebre Mesqel Lalibela (Zagwe dynasty).\n"
+        "• **Battle of Adwa (1896):** Emperor Menelik II & Empress Taytu defeated Italy after the Treaty of Wuchale dispute, safeguarding independence.\n"
+        "• **OAU / AU:** Organization of African Unity founded in **Addis Ababa in May 1963** (succeeded by the African Union in 2002).",
+    ),
+)
+
+
+def search_general_knowledge(query: str) -> Optional[str]:
+    """Match common Grades 8–12 academic concepts across all curriculum subjects."""
+    q = f" {(query or '').lower()} "
+    if len(q.strip()) < 3:
+        return None
+    for keywords, answer in _CURATED_TOPICS:
+        if any(kw in q for kw in keywords):
+            return answer
+    return None

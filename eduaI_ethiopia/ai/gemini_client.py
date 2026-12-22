@@ -143,7 +143,14 @@ class GeminiClient:
                 logger.warning(f"Gemini chat failed, using fallback: {e}")
 
         # Intelligent Ethiopian Curriculum Fallback
-        return self._curriculum_fallback_response(message, subject, grade_level, history=history)
+        language = context.get("language") if isinstance(context, dict) else None
+        return self._curriculum_fallback_response(
+            message,
+            subject,
+            grade_level,
+            history=history,
+            language=language,
+        )
 
     def explain_concept(
         self,
@@ -316,10 +323,15 @@ class GeminiClient:
                     f"{r.get('title', '')} {r.get('expression', '')} {r.get('note', '')}"
                     for r in notes.get("formulas_or_rules", [])
                 ).lower()
+                examples_txt = " ".join(
+                    f"{e.get('problem', '')} {e.get('answer', '')}"
+                    for e in notes.get("examples", [])
+                ).lower()
                 body_txt = " ".join([
                     str(notes.get("overview") or ""),
                     " ".join(notes.get("key_concepts") or []),
                     str(notes.get("summary") or ""),
+                    examples_txt,
                 ]).lower()
 
                 hit_score = 0
@@ -329,7 +341,7 @@ class GeminiClient:
                     if tok in defs_txt or tok in rules_txt:
                         hit_score += 3
                     elif tok in body_txt:
-                        hit_score += 1
+                        hit_score += 2
 
                 if hit_score == 0:
                     continue
@@ -339,7 +351,8 @@ class GeminiClient:
                     best_score = total_score
                     best_match = (course, ch)
 
-        return best_match if best_score >= 3 else None
+        min_score = 2 if len(tokens) <= 2 else 3
+        return best_match if best_score >= min_score else None
 
     def _get_previous_topic_query(self, history: Optional[list[dict[str, str]]], current_query: str) -> Optional[str]:
         if not history:
@@ -399,25 +412,39 @@ class GeminiClient:
         course: dict[str, Any],
         ch: dict[str, Any],
         mode: str = "full",
+        query: str = "",
     ) -> str:
         notes = ch.get("structured_notes") or {}
         grade = course.get("grade_level", "")
         subj = course.get("subject", "")
         header = f"**{ch.get('title', 'Curriculum Unit')}** ({grade} {subj})"
+        q_tokens = {tok for tok in re.findall(r"[a-z0-9\u1200-\u137F]{3,}", (query or "").lower())}
 
-        if mode == "example" and notes.get("examples"):
-            ex = notes["examples"][0]
+        def _pick_best(items: list[Any], text_fn) -> Any:
+            if not items:
+                return None
+            if not q_tokens:
+                return items[0]
+            return max(
+                items,
+                key=lambda item: sum(1 for tok in q_tokens if tok in text_fn(item).lower()),
+            )
+
+        examples = notes.get("examples") or []
+        best_ex = _pick_best(examples, lambda e: f"{e.get('problem', '')} {e.get('answer', '')}")
+
+        if mode == "example" and best_ex:
             lines = [
                 f"**Worked Step-by-Step Example — {ch.get('title')}** ({grade} {subj})",
                 "",
-                f"• **Problem:** {ex.get('problem', '')}",
+                f"• **Problem:** {best_ex.get('problem', '')}",
                 "",
                 "**Steps:**",
             ]
-            for idx, st in enumerate(ex.get("steps") or [], start=1):
+            for idx, st in enumerate(best_ex.get("steps") or [], start=1):
                 lines.append(f"{idx}. {st}")
-            if ex.get("answer"):
-                lines.extend(["", f"• **Final Answer:** {ex['answer']}"])
+            if best_ex.get("answer"):
+                lines.extend(["", f"• **Final Answer:** {best_ex['answer']}"])
             if notes.get("exam_tips"):
                 lines.extend(["", f"• **Exam Tip:** {notes['exam_tips'][0]}"])
             return "\n".join(lines)
@@ -427,7 +454,16 @@ class GeminiClient:
             lines.append(notes["overview"])
             lines.append("")
 
-        concepts = (notes.get("key_concepts") or [])[:3]
+        all_concepts = notes.get("key_concepts") or []
+        if q_tokens and len(all_concepts) > 3:
+            ranked_concepts = sorted(
+                all_concepts,
+                key=lambda c: sum(1 for tok in q_tokens if tok in str(c).lower()),
+                reverse=True,
+            )
+            concepts = ranked_concepts[:3]
+        else:
+            concepts = all_concepts[:3]
         if concepts:
             lines.append("**Key Concepts:**")
             for c in concepts:
@@ -436,26 +472,25 @@ class GeminiClient:
 
         rules = notes.get("formulas_or_rules") or []
         defs = notes.get("definitions") or []
-        if rules or defs:
+        best_rule = _pick_best(rules, lambda r: f"{r.get('title', '')} {r.get('expression', '')} {r.get('note', '')}")
+        best_def = _pick_best(defs, lambda d: f"{d.get('term', '')} {d.get('amharic', '')} {d.get('definition', '')}")
+        if best_rule or best_def:
             lines.append("**Key Formula / Definition:**")
-            if rules:
-                r = rules[0]
-                lines.append(f"• **{r.get('title', 'Core Rule')}:** {r.get('expression', '')}")
-                if r.get("note"):
-                    lines.append(f"  Note: {r['note']}")
-            if defs:
-                d = defs[0]
-                am = f" ({d['amharic']})" if d.get("amharic") else ""
-                lines.append(f"• **{d.get('term', '')}**{am}: {d.get('definition', '')}")
+            if best_rule:
+                lines.append(f"• **{best_rule.get('title', 'Core Rule')}:** {best_rule.get('expression', '')}")
+                if best_rule.get("note"):
+                    lines.append(f"  Note: {best_rule['note']}")
+            if best_def:
+                am = f" ({best_def['amharic']})" if best_def.get("amharic") else ""
+                lines.append(f"• **{best_def.get('term', '')}**{am}: {best_def.get('definition', '')}")
             lines.append("")
 
-        if notes.get("examples"):
-            ex = notes["examples"][0]
-            lines.append(f"**Worked Example:** {ex.get('problem', '')}")
-            for idx, st in enumerate((ex.get("steps") or [])[:3], start=1):
+        if best_ex:
+            lines.append(f"**Worked Example:** {best_ex.get('problem', '')}")
+            for idx, st in enumerate((best_ex.get("steps") or [])[:3], start=1):
                 lines.append(f"{idx}. {st}")
-            if ex.get("answer"):
-                lines.append(f"• **Answer:** {ex['answer']}")
+            if best_ex.get("answer"):
+                lines.append(f"• **Answer:** {best_ex['answer']}")
             lines.append("")
 
         if notes.get("exam_tips"):
@@ -468,6 +503,7 @@ class GeminiClient:
         subject: Optional[str] = None,
         grade_level: Optional[str] = None,
         history: Optional[list[dict[str, str]]] = None,
+        language: Optional[str] = None,
     ) -> str:
         """High-quality pedagogical responses tailored to the Ethiopian MoE curriculum."""
         q_lower = query.lower().strip()
@@ -530,9 +566,13 @@ class GeminiClient:
                 )
 
         # Exact curated Q&A match (for exam questions & Quiz Me deeper explanations)
-        if not is_practice_req:
-            from ai.curriculum_solver import search_exam_question_bank, solve_math_or_science_problem
+        from ai.curriculum_solver import (
+            search_exam_question_bank,
+            search_general_knowledge,
+            solve_math_or_science_problem,
+        )
 
+        if not is_practice_req:
             solved = solve_math_or_science_problem(effective_query)
             if solved:
                 return solved
@@ -540,6 +580,27 @@ class GeminiClient:
             qa_match = search_exam_question_bank(effective_query, norm_subj)
             if qa_match:
                 return qa_match
+
+        # Direct curriculum match across all 48 Grade 8–12 MoE courses (326 chapters)
+        chapter_match = self._search_curriculum_unit(effective_query, norm_subj, grade_level)
+        if chapter_match:
+            course, ch = chapter_match
+            reply_text = self._format_chapter_tutor_reply(
+                course,
+                ch,
+                mode="example" if is_example_req else "full",
+                query=effective_query,
+            )
+            if language == "am" and not re.search(r"[\u1200-\u137F]", reply_text[:60]):
+                reply_text = "**የአማርኛ የጥናት መመሪያ (Amharic Study Guide):**\n\n" + reply_text
+            return reply_text
+
+        # Curated general K-12 encyclopedia (covers core concepts across all subjects)
+        gk_answer = search_general_knowledge(effective_query)
+        if gk_answer:
+            if language == "am":
+                return "**የአማርኛ የጥናት መመሪያ (Amharic Study Guide):**\n\n" + gk_answer
+            return gk_answer
 
         # Curated classic quick answers (clean Unicode, zero broken LaTeX)
         if "fraction" in effective_query.lower():
@@ -601,16 +662,8 @@ class GeminiClient:
                 "• **Significance:** Preserved Ethiopian independence and inspired Pan-African liberation movements worldwide."
             )
 
-        # Direct curriculum match across all 48 Grade 8–12 MoE courses (326 chapters)
-        chapter_match = self._search_curriculum_unit(effective_query, norm_subj, grade_level)
-        if chapter_match:
-            course, ch = chapter_match
-            return self._format_chapter_tutor_reply(
-                course, ch, mode="example" if is_example_req else "full"
-            )
-
         # Amharic queries
-        if re.search(r"[\u1200-\u137F]", query) or "amharic" in q_lower:
+        if re.search(r"[\u1200-\u137F]", query) or "amharic" in q_lower or language == "am":
             return (
                 "**የአማርኛ ቋንቋ እና ሰዋስው ማጠቃለያ:**\n\n"
                 "በአማርኛ ቋንቋ የዓረፍተ ነገር አወቃቀር በዋነኝነት **ባለቤት + ተሳቢ + ማሰሪያ አንቀጽ (SOV)** ቅደም ተከተልን ይከተላል።\n\n"
@@ -619,7 +672,7 @@ class GeminiClient:
                 "• **ሁለት ነጥብ (:)** — ቃላትን ለመለየት ያገለግላል\n"
                 "• **አራት ነጥብ (::)** — የሙሉ ዓረፍተ ነገር ማብቂያ ምልክት ነው\n"
                 "• **ይዘት ነጥብ (፤)** — የተያያዙ ሀሳቦችን ለማገናኘት ይጠቅማል\n\n"
-                "ተጨማሪ የሰዋስው ወይም የቅኔ ጥያቄ ካለዎት ይጠይቁኝ።"
+                "ተጨማሪ የሰዋስው፣ የሂሳብ ወይም የሳይንስ ጥያቄ ካለዎት ይጠይቁኝ።"
             )
 
         # If a specific grade + subject was chosen without keyword hit, show real MoE chapters for that course!

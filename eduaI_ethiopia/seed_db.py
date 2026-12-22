@@ -55,6 +55,16 @@ def ensure_default_accounts() -> None:
                 "role": "teacher",
                 "password": "TeacherPassword123!",
             },
+            {
+                "email": "teststudent@eduai.et",
+                "username": "teststudent",
+                "full_name": "Abebe Bikila",
+                "first_name": "Abebe",
+                "last_name": "Bikila",
+                "role": "student",
+                "grade_level": "Grade 12",
+                "password": "Password123!",
+            },
         ]
         for acct in defaults:
             existing = db.query(User).filter(User.email == acct["email"]).first()
@@ -68,6 +78,7 @@ def ensure_default_accounts() -> None:
                 first_name=acct["first_name"],
                 last_name=acct["last_name"],
                 role=acct["role"],
+                grade_level=acct.get("grade_level"),
                 is_active=True,
                 is_verified=True,
                 created_at=now,

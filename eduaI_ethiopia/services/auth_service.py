@@ -378,6 +378,31 @@ class AuthService:
             },
         }
 
+    def _ensure_demo_student(self, db: Session) -> Optional[User]:
+        """Ensure the built-in demo student exists on fresh serverless/cloud databases."""
+        user = self.user_repo.get_by_email(db, "teststudent@eduai.et")
+        if user is not None:
+            return user
+        username = "teststudent" if not self.user_repo.get_by_username(db, "teststudent") else f"teststudent{secrets.randbelow(9999):04d}"
+        user = User(
+            email="teststudent@eduai.et",
+            username=username,
+            password_hash=get_password_hash("Password123!"),
+            full_name="Abebe Bikila",
+            first_name="Abebe",
+            last_name="Bikila",
+            role=ROLE_STUDENT,
+            grade_level="Grade 12",
+            is_active=True,
+            is_verified=True,
+            created_at=_utcnow(),
+            updated_at=_utcnow(),
+        )
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+        return user
+
     def authenticate_user(
         self, db: Session, email: str, password: str,
     ) -> Optional[User]:
@@ -387,6 +412,8 @@ class AuthService:
             user = self.user_repo.get_by_email(db, identifier)
         else:
             user = self.user_repo.get_by_username(db, identifier)
+        if not user and identifier.lower() in {"teststudent@eduai.et", "teststudent"}:
+            user = self._ensure_demo_student(db)
         if not user:
             return None
         if getattr(user, "locked_until", None) and (_to_utc(user.locked_until) or _utcnow()) > _utcnow():

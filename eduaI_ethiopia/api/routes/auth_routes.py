@@ -16,6 +16,8 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 def _user_to_dict(user) -> dict[str, Any]:
+    if isinstance(user, dict):
+        return user
     try:
         d = user.to_dict() if hasattr(user, "to_dict") else {}
         if d:

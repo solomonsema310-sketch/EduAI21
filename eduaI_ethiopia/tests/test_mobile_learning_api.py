@@ -539,3 +539,52 @@ def test_google_auth_config_and_account_creation(client: TestClient, monkeypatch
     second = client.post("/api/v1/auth/google", json={"credential": "fake-jwt-token"})
     assert second.status_code == 200
     assert second.json()["data"]["user"]["id"] == d1["user"]["id"]
+
+
+def test_demo_student_auto_provisions_and_authenticates(client: TestClient) -> None:
+    """Demo student login works out-of-the-box on a fresh DB while rejecting bad passwords."""
+    bad = client.post(
+        "/api/v1/auth/login",
+        json={"email": "teststudent@eduai.et", "password": "WrongPassword1!"},
+    )
+    assert bad.status_code == 401
+
+    ok = client.post(
+        "/api/v1/auth/login",
+        json={"email": "teststudent@eduai.et", "password": "Password123!"},
+    )
+    assert ok.status_code == 200, ok.text
+    payload = ok.json()["data"]
+    assert payload["access_token"]
+    assert payload["user"]["email"] == "teststudent@eduai.et"
+    assert payload["user"]["role"] == "student"
+
+
+def test_brightmind21_tutor_answers_broad_stem_humanities_and_amharic(client: TestClient) -> None:
+    """Verify AI BrightMind21 solves percentages, stats, geometry, chemistry, and core K-12 subjects."""
+    headers = {"Authorization": f"Bearer {_register_and_login(client)}"}
+
+    pct = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "What is 20% of 450?"})
+    assert pct.status_code == 200
+    assert "90" in pct.json()["data"]["response"]
+
+    stats = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "Find mean and median of 4, 8, 12, 16"})
+    assert stats.status_code == 200
+    assert "10" in stats.json()["data"]["response"]
+
+    chem = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "Calculate molarity when n=2 moles and V=0.5"})
+    assert chem.status_code == 200
+    assert "4" in chem.json()["data"]["response"]
+
+    bio = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "Explain mitosis vs meiosis", "subject": "Biology"})
+    assert bio.status_code == 200
+    assert "diploid" in bio.json()["data"]["response"].lower()
+
+    it_q = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "Explain SQL WHERE vs HAVING", "subject": "Information Technology"})
+    assert it_q.status_code == 200
+    assert "GROUP BY" in it_q.json()["data"]["response"]
+
+    am_q = client.post("/api/v1/ai/tutor", headers=headers, json={"message": "What is DNA replication?", "language": "am"})
+    assert am_q.status_code == 200
+    assert "የአማርኛ" in am_q.json()["data"]["response"]
+    assert "DNA" in am_q.json()["data"]["response"]
